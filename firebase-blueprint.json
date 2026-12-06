@@ -1,0 +1,516 @@
+{
+  "entities": {
+    "BookingRequest": {
+      "title": "BookingRequest",
+      "description": "Customer travel, Hajj, Umrah, hotel, transport, or consultation inquiry submitted via the booking portal.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 4,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 10,
+          "pattern": "^\\+[0-9]{1,5}$"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 24,
+          "pattern": "^[0-9\\s\\-]{5,24}$"
+        },
+        "serviceType": {
+          "type": "string",
+          "enum": ["flight", "hajj", "umrah", "hotel", "transport", "consultation", "package", "visa", "security_approval"]
+        },
+        "originCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "travelDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "adultsCount": {
+          "type": "number"
+        },
+        "childrenCount": {
+          "type": "number"
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "relatedItemTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewing", "in_progress", "awaiting_info", "completed", "rejected", "cancelled"]
+        },
+        "statusReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "referenceCode",
+        "fullName",
+        "countryCode",
+        "phone",
+        "serviceType",
+        "originCountry",
+        "destination",
+        "travelDate",
+        "adultsCount",
+        "childrenCount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookingStatusLookup": {
+      "title": "BookingStatusLookup",
+      "description": "PII-free privacy-preserving lookup record keyed by SHA-256 hash of referenceCode + phone for public order tracking.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "serviceType": {
+          "type": "string",
+          "enum": ["flight", "hajj", "umrah", "hotel", "transport", "consultation", "package", "visa", "security_approval"]
+        },
+        "destinationLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewing", "in_progress", "awaiting_info", "completed", "rejected", "cancelled"]
+        },
+        "statusReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceCode", "serviceType", "destinationLabel", "status", "createdAt", "updatedAt"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Dynamic FAQ entries displayed in accordion UI and managed via Admin Console.",
+      "type": "object",
+      "properties": {
+        "questionAr": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "questionEn": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "answerAr": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "answerEn": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["general", "hajj_umrah", "flights", "visas", "transport"] },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["questionAr", "questionEn", "answerAr", "answerEn", "isActive", "sortOrder", "updatedAt"]
+    },
+    "SecurityLogEntry": {
+      "title": "SecurityLogEntry",
+      "description": "Immutable security audit log for admin logins, denied access attempts, session expirations, and administrative mutations.",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": ["admin_login_success", "admin_login_denied", "admin_session_expired", "admin_action"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "warning", "critical"]
+        },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "summaryAr": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "summaryEn": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "targetPath": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "severity", "summaryAr", "summaryEn", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Direct customer inquiry submitted from the Contact Us page.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "read", "replied"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fullName",
+        "phone",
+        "subject",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TravelService": {
+      "title": "TravelService",
+      "description": "Manageable service catalog item with bilingual copy and dedicated page details.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "shortDescAr": { "type": "string", "minLength": 5, "maxLength": 350 },
+        "shortDescEn": { "type": "string", "minLength": 5, "maxLength": 350 },
+        "fullDescAr": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "fullDescEn": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "bookingType": {
+          "type": "string",
+          "enum": ["flight", "hajj", "umrah", "hotel", "transport", "consultation", "package", "visa", "security_approval"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["hajj-umrah-visas", "flight-tickets", "international-transport", "special-approvals"]
+        },
+        "featuresAr": { "type": "array" },
+        "featuresEn": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug",
+        "titleAr",
+        "titleEn",
+        "shortDescAr",
+        "shortDescEn",
+        "fullDescAr",
+        "fullDescEn",
+        "bookingType",
+        "isActive",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "HajjUmrahProgram": {
+      "title": "HajjUmrahProgram",
+      "description": "Manageable Hajj and Umrah programs with accommodation, transport, and configurable pricing.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["hajj", "umrah"]
+        },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subtitleAr": { "type": "string", "maxLength": 200 },
+        "subtitleEn": { "type": "string", "maxLength": 200 },
+        "descriptionAr": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "descriptionEn": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "accommodationAr": { "type": "string", "maxLength": 300 },
+        "accommodationEn": { "type": "string", "maxLength": 300 },
+        "transportAr": { "type": "string", "maxLength": 300 },
+        "transportEn": { "type": "string", "maxLength": 300 },
+        "durationAr": { "type": "string", "maxLength": 80 },
+        "durationEn": { "type": "string", "maxLength": 80 },
+        "priceLabelAr": { "type": "string", "maxLength": 80 },
+        "priceLabelEn": { "type": "string", "maxLength": 80 },
+        "featuresAr": { "type": "array" },
+        "featuresEn": { "type": "array" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "category",
+        "titleAr",
+        "titleEn",
+        "descriptionAr",
+        "descriptionEn",
+        "isActive",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "TravelOffer": {
+      "title": "TravelOffer",
+      "description": "Manageable travel, hotel, tour, and seasonal offers.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["travel", "hotel", "package", "seasonal"]
+        },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "descriptionAr": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "descriptionEn": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "detailsAr": { "type": "string", "maxLength": 2000 },
+        "detailsEn": { "type": "string", "maxLength": 2000 },
+        "destinationAr": { "type": "string", "maxLength": 100 },
+        "destinationEn": { "type": "string", "maxLength": 100 },
+        "durationAr": { "type": "string", "maxLength": 80 },
+        "durationEn": { "type": "string", "maxLength": 80 },
+        "priceLabelAr": { "type": "string", "maxLength": 80 },
+        "priceLabelEn": { "type": "string", "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "category",
+        "titleAr",
+        "titleEn",
+        "descriptionAr",
+        "descriptionEn",
+        "isActive",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "Destination": {
+      "title": "Destination",
+      "description": "Featured travel destinations managed by the admin.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "countryAr": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "countryEn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "descriptionAr": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "descriptionEn": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "bestSeasonAr": { "type": "string", "maxLength": 80 },
+        "bestSeasonEn": { "type": "string", "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "nameAr",
+        "nameEn",
+        "countryAr",
+        "countryEn",
+        "descriptionAr",
+        "descriptionEn",
+        "isActive",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "SiteImage": {
+      "title": "SiteImage",
+      "description": "Manageable visual assets mapped to site sections.",
+      "type": "object",
+      "properties": {
+        "slotKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 40 },
+        "imageUrl": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "altAr": { "type": "string", "maxLength": 200 },
+        "altEn": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slotKey",
+        "titleAr",
+        "titleEn",
+        "imageUrl",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global company info, contact details, clock timezone, and homepage hero/about content.",
+      "type": "object",
+      "properties": {
+        "companyNameAr": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "companyNameEn": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "heroTitleAr": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "heroTitleEn": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "heroSubtitleAr": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "heroSubtitleEn": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "aboutTextAr": { "type": "string", "maxLength": 1500 },
+        "aboutTextEn": { "type": "string", "maxLength": 1500 },
+        "visionAr": { "type": "string", "maxLength": 500 },
+        "visionEn": { "type": "string", "maxLength": 500 },
+        "missionAr": { "type": "string", "maxLength": 500 },
+        "missionEn": { "type": "string", "maxLength": 500 },
+        "valuesAr": { "type": "string", "maxLength": 500 },
+        "valuesEn": { "type": "string", "maxLength": 500 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "phoneSaudi": { "type": "string", "maxLength": 40 },
+        "whatsappSaudi": { "type": "string", "maxLength": 40 },
+        "phoneYemen": { "type": "string", "maxLength": 40 },
+        "whatsappYemen": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 140 },
+        "addressAr": { "type": "string", "maxLength": 250 },
+        "addressEn": { "type": "string", "maxLength": 250 },
+        "workingHoursAr": { "type": "string", "maxLength": 160 },
+        "workingHoursEn": { "type": "string", "maxLength": 160 },
+        "socialInstagram": { "type": "string", "maxLength": 250 },
+        "socialX": { "type": "string", "maxLength": 250 },
+        "socialFacebook": { "type": "string", "maxLength": 250 },
+        "socialSnapchat": { "type": "string", "maxLength": 250 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "clockFormat": { "type": "string", "enum": ["12h", "24h"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "companyNameAr",
+        "companyNameEn",
+        "heroTitleAr",
+        "heroTitleEn",
+        "heroSubtitleAr",
+        "heroSubtitleEn",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin"] },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "addedAt"]
+    }
+  },
+  "firestore": {
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingRequest" },
+      "description": "Customer travel, Hajj, Umrah, hotel, transport, and consultation requests."
+    },
+    "/booking_status_lookup/{lookupId}": {
+      "schema": { "$ref": "#/entities/BookingStatusLookup" },
+      "description": "Privacy-preserving public order status lookup keyed by SHA-256 hash of referenceCode + phone."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Messages submitted via the Contact Us page."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/TravelService" },
+      "description": "Catalog of core services displayed publicly and managed by admin."
+    },
+    "/hajj_umrah_programs/{programId}": {
+      "schema": { "$ref": "#/entities/HajjUmrahProgram" },
+      "description": "Hajj and Umrah packages with configurable details and prices."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/TravelOffer" },
+      "description": "Travel, hotel, seasonal, and tour offers."
+    },
+    "/destinations/{destinationId}": {
+      "schema": { "$ref": "#/entities/Destination" },
+      "description": "Featured travel destinations."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqItem" },
+      "description": "Dynamic FAQ entries managed by admins."
+    },
+    "/site_images/{imageId}": {
+      "schema": { "$ref": "#/entities/SiteImage" },
+      "description": "Managed visual media slots across the website."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Company info, contact details, clock timezone, and homepage hero/about copy."
+    },
+    "/security_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityLogEntry" },
+      "description": "Immutable admin security & audit trail events."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized administrator accounts."
+    }
+  }
+}

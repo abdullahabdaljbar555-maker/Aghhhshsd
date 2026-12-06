@@ -1,0 +1,6 @@
+{
+  "name": "المسار للسفريات وخدمات الحج والعمرة | Al Masar Travel & Hajj Services",
+  "description": "شركة المسار للسفريات وخدمات الحج والعمرة — خدمات متكاملة لحجز الطيران، الفنادق، برامج الحج والعمرة، والنقل السياحي بتجربة حجز إلكترونية آمنة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

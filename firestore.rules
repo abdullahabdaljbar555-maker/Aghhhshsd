@@ -1,0 +1,494 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidLookupHash(hashId) {
+      return hashId is string && hashId.size() == 64 && hashId.matches('^[a-f0-9]{64}$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'abdullahabdaljbar555@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Bounded string array validator (Pillar 5: Total Array Guarding)
+    function isValidStringList(arr, maxItems, maxItemLen) {
+      return arr is list &&
+        arr.size() <= maxItems &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    // BookingRequest validator
+    function isValidBookingData(data) {
+      return data.keys().hasAll([
+          'referenceCode', 'fullName', 'countryCode', 'phone',
+          'serviceType', 'originCountry', 'destination', 'travelDate',
+          'adultsCount', 'childrenCount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'referenceCode', 'fullName', 'countryCode', 'phone',
+          'serviceType', 'originCountry', 'destination', 'travelDate',
+          'adultsCount', 'childrenCount', 'details', 'relatedItemTitle',
+          'status', 'statusReason', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.referenceCode is string && data.referenceCode.size() >= 4 && data.referenceCode.size() <= 32 &&
+        data.referenceCode.matches('^[A-Z0-9\\-]+$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 10 &&
+        data.countryCode.matches('^\\+[0-9]{1,5}$') &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 24 &&
+        data.phone.matches('^[0-9\\s\\-]{5,24}$') &&
+        data.serviceType in ['flight', 'hajj', 'umrah', 'hotel', 'transport', 'consultation', 'package', 'visa', 'security_approval'] &&
+        data.originCountry is string && data.originCountry.size() >= 2 && data.originCountry.size() <= 100 &&
+        data.destination is string && data.destination.size() >= 2 && data.destination.size() <= 120 &&
+        data.travelDate is string && data.travelDate.size() >= 8 && data.travelDate.size() <= 20 &&
+        data.adultsCount is number && data.adultsCount >= 1 && data.adultsCount <= 100 &&
+        data.childrenCount is number && data.childrenCount >= 0 && data.childrenCount <= 100 &&
+        (!('details' in data) || (data.details is string && data.details.size() <= 2000)) &&
+        (!('relatedItemTitle' in data) || (data.relatedItemTitle is string && data.relatedItemTitle.size() <= 180)) &&
+        (!('statusReason' in data) || (data.statusReason is string && data.statusReason.size() <= 500)) &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 1000)) &&
+        data.status in ['new', 'reviewing', 'in_progress', 'awaiting_info', 'completed', 'rejected', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Privacy-preserving public order status lookup validator (zero PII)
+    function isValidBookingStatusLookupData(data) {
+      return data.keys().hasAll([
+          'referenceCode', 'serviceType', 'destinationLabel', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'referenceCode', 'serviceType', 'destinationLabel', 'status', 'statusReason', 'createdAt', 'updatedAt'
+        ]) &&
+        data.referenceCode is string && data.referenceCode.size() >= 4 && data.referenceCode.size() <= 32 &&
+        data.referenceCode.matches('^[A-Z0-9\\-]+$') &&
+        data.serviceType in ['flight', 'hajj', 'umrah', 'hotel', 'transport', 'consultation', 'package', 'visa', 'security_approval'] &&
+        data.destinationLabel is string && data.destinationLabel.size() >= 2 && data.destinationLabel.size() <= 120 &&
+        data.status in ['new', 'reviewing', 'in_progress', 'awaiting_info', 'completed', 'rejected', 'cancelled'] &&
+        (!('statusReason' in data) || (data.statusReason is string && data.statusReason.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // FAQ validator
+    function isValidFaqData(data) {
+      return data.keys().hasAll([
+          'questionAr', 'questionEn', 'answerAr', 'answerEn', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'questionAr', 'questionEn', 'answerAr', 'answerEn', 'category', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.questionAr is string && data.questionAr.size() >= 3 && data.questionAr.size() <= 300 &&
+        data.questionEn is string && data.questionEn.size() >= 3 && data.questionEn.size() <= 300 &&
+        data.answerAr is string && data.answerAr.size() >= 5 && data.answerAr.size() <= 2000 &&
+        data.answerEn is string && data.answerEn.size() >= 5 && data.answerEn.size() <= 2000 &&
+        (!('category' in data) || data.category in ['general', 'hajj_umrah', 'flights', 'visas', 'transport']) &&
+        data.isActive is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    // SecurityLog validator (no passwords or tokens permitted)
+    function isValidSecurityLogData(data) {
+      return data.keys().hasAll(['eventType', 'severity', 'summaryAr', 'summaryEn', 'createdAt']) &&
+        data.keys().hasOnly(['eventType', 'severity', 'actorEmail', 'summaryAr', 'summaryEn', 'targetPath', 'createdAt']) &&
+        data.eventType in ['admin_login_success', 'admin_login_denied', 'admin_session_expired', 'admin_action'] &&
+        data.severity in ['info', 'warning', 'critical'] &&
+        (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 160)) &&
+        data.summaryAr is string && data.summaryAr.size() >= 2 && data.summaryAr.size() <= 300 &&
+        data.summaryEn is string && data.summaryEn.size() >= 2 && data.summaryEn.size() <= 300 &&
+        (!('targetPath' in data) || (data.targetPath is string && data.targetPath.size() <= 160)) &&
+        data.createdAt is timestamp;
+    }
+
+    // ContactMessage validator
+    function isValidContactData(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['fullName', 'phone', 'email', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 2500 &&
+        data.status in ['unread', 'read', 'replied'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // TravelService validator
+    function isValidServiceData(data) {
+      return data.keys().hasAll([
+          'slug', 'titleAr', 'titleEn', 'shortDescAr', 'shortDescEn',
+          'fullDescAr', 'fullDescEn', 'bookingType', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slug', 'titleAr', 'titleEn', 'shortDescAr', 'shortDescEn',
+          'fullDescAr', 'fullDescEn', 'imageUrl', 'bookingType', 'category',
+          'featuresAr', 'featuresEn', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.titleAr is string && data.titleAr.size() >= 2 && data.titleAr.size() <= 120 &&
+        data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 120 &&
+        data.shortDescAr is string && data.shortDescAr.size() >= 5 && data.shortDescAr.size() <= 350 &&
+        data.shortDescEn is string && data.shortDescEn.size() >= 5 && data.shortDescEn.size() <= 350 &&
+        data.fullDescAr is string && data.fullDescAr.size() >= 10 && data.fullDescAr.size() <= 3000 &&
+        data.fullDescEn is string && data.fullDescEn.size() >= 10 && data.fullDescEn.size() <= 3000 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        data.bookingType in ['flight', 'hajj', 'umrah', 'hotel', 'transport', 'consultation', 'package', 'visa', 'security_approval'] &&
+        (!('category' in data) || data.category in ['hajj-umrah-visas', 'flight-tickets', 'international-transport', 'special-approvals']) &&
+        (!('featuresAr' in data) || isValidStringList(data.featuresAr, 12, 200)) &&
+        (!('featuresEn' in data) || isValidStringList(data.featuresEn, 12, 200)) &&
+        data.isActive is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    // HajjUmrahProgram validator
+    function isValidProgramData(data) {
+      return data.keys().hasAll([
+          'category', 'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'category', 'titleAr', 'titleEn', 'subtitleAr', 'subtitleEn',
+          'descriptionAr', 'descriptionEn', 'accommodationAr', 'accommodationEn',
+          'transportAr', 'transportEn', 'durationAr', 'durationEn',
+          'priceLabelAr', 'priceLabelEn', 'featuresAr', 'featuresEn',
+          'imageUrl', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.category in ['hajj', 'umrah'] &&
+        data.titleAr is string && data.titleAr.size() >= 2 && data.titleAr.size() <= 140 &&
+        data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 140 &&
+        (!('subtitleAr' in data) || (data.subtitleAr is string && data.subtitleAr.size() <= 200)) &&
+        (!('subtitleEn' in data) || (data.subtitleEn is string && data.subtitleEn.size() <= 200)) &&
+        data.descriptionAr is string && data.descriptionAr.size() >= 5 && data.descriptionAr.size() <= 2000 &&
+        data.descriptionEn is string && data.descriptionEn.size() >= 5 && data.descriptionEn.size() <= 2000 &&
+        (!('accommodationAr' in data) || (data.accommodationAr is string && data.accommodationAr.size() <= 300)) &&
+        (!('accommodationEn' in data) || (data.accommodationEn is string && data.accommodationEn.size() <= 300)) &&
+        (!('transportAr' in data) || (data.transportAr is string && data.transportAr.size() <= 300)) &&
+        (!('transportEn' in data) || (data.transportEn is string && data.transportEn.size() <= 300)) &&
+        (!('durationAr' in data) || (data.durationAr is string && data.durationAr.size() <= 80)) &&
+        (!('durationEn' in data) || (data.durationEn is string && data.durationEn.size() <= 80)) &&
+        (!('priceLabelAr' in data) || (data.priceLabelAr is string && data.priceLabelAr.size() <= 80)) &&
+        (!('priceLabelEn' in data) || (data.priceLabelEn is string && data.priceLabelEn.size() <= 80)) &&
+        (!('featuresAr' in data) || isValidStringList(data.featuresAr, 12, 200)) &&
+        (!('featuresEn' in data) || isValidStringList(data.featuresEn, 12, 200)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        data.isActive is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    // TravelOffer validator
+    function isValidOfferData(data) {
+      return data.keys().hasAll([
+          'category', 'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'category', 'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'detailsAr', 'detailsEn', 'destinationAr', 'destinationEn',
+          'durationAr', 'durationEn', 'priceLabelAr', 'priceLabelEn',
+          'imageUrl', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.category in ['travel', 'hotel', 'package', 'seasonal'] &&
+        data.titleAr is string && data.titleAr.size() >= 2 && data.titleAr.size() <= 140 &&
+        data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 140 &&
+        data.descriptionAr is string && data.descriptionAr.size() >= 5 && data.descriptionAr.size() <= 500 &&
+        data.descriptionEn is string && data.descriptionEn.size() >= 5 && data.descriptionEn.size() <= 500 &&
+        (!('detailsAr' in data) || (data.detailsAr is string && data.detailsAr.size() <= 2000)) &&
+        (!('detailsEn' in data) || (data.detailsEn is string && data.detailsEn.size() <= 2000)) &&
+        (!('destinationAr' in data) || (data.destinationAr is string && data.destinationAr.size() <= 100)) &&
+        (!('destinationEn' in data) || (data.destinationEn is string && data.destinationEn.size() <= 100)) &&
+        (!('durationAr' in data) || (data.durationAr is string && data.durationAr.size() <= 80)) &&
+        (!('durationEn' in data) || (data.durationEn is string && data.durationEn.size() <= 80)) &&
+        (!('priceLabelAr' in data) || (data.priceLabelAr is string && data.priceLabelAr.size() <= 80)) &&
+        (!('priceLabelEn' in data) || (data.priceLabelEn is string && data.priceLabelEn.size() <= 80)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        data.isActive is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    // Destination validator
+    function isValidDestinationData(data) {
+      return data.keys().hasAll([
+          'nameAr', 'nameEn', 'countryAr', 'countryEn',
+          'descriptionAr', 'descriptionEn', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nameAr', 'nameEn', 'countryAr', 'countryEn',
+          'descriptionAr', 'descriptionEn', 'bestSeasonAr', 'bestSeasonEn',
+          'imageUrl', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.nameAr is string && data.nameAr.size() >= 2 && data.nameAr.size() <= 100 &&
+        data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 100 &&
+        data.countryAr is string && data.countryAr.size() >= 2 && data.countryAr.size() <= 100 &&
+        data.countryEn is string && data.countryEn.size() >= 2 && data.countryEn.size() <= 100 &&
+        data.descriptionAr is string && data.descriptionAr.size() >= 5 && data.descriptionAr.size() <= 600 &&
+        data.descriptionEn is string && data.descriptionEn.size() >= 5 && data.descriptionEn.size() <= 600 &&
+        (!('bestSeasonAr' in data) || (data.bestSeasonAr is string && data.bestSeasonAr.size() <= 80)) &&
+        (!('bestSeasonEn' in data) || (data.bestSeasonEn is string && data.bestSeasonEn.size() <= 80)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        data.isActive is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    // SiteImage validator
+    function isValidSiteImageData(data) {
+      return data.keys().hasAll(['slotKey', 'titleAr', 'titleEn', 'imageUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['slotKey', 'titleAr', 'titleEn', 'category', 'imageUrl', 'altAr', 'altEn', 'updatedAt']) &&
+        data.slotKey is string && data.slotKey.size() >= 2 && data.slotKey.size() <= 64 && data.slotKey.matches('^[a-z0-9_\\-]+$') &&
+        data.titleAr is string && data.titleAr.size() >= 2 && data.titleAr.size() <= 120 &&
+        data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 120 &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 40)) &&
+        data.imageUrl is string && data.imageUrl.size() >= 4 && data.imageUrl.size() <= 500 &&
+        (!('altAr' in data) || (data.altAr is string && data.altAr.size() <= 200)) &&
+        (!('altEn' in data) || (data.altEn is string && data.altEn.size() <= 200)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // SiteSettings validator
+    function isValidSiteSettingsData(data) {
+      return data.keys().hasAll([
+          'companyNameAr', 'companyNameEn', 'heroTitleAr', 'heroTitleEn',
+          'heroSubtitleAr', 'heroSubtitleEn', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyNameAr', 'companyNameEn', 'heroTitleAr', 'heroTitleEn',
+          'heroSubtitleAr', 'heroSubtitleEn', 'heroImageUrl',
+          'aboutTextAr', 'aboutTextEn', 'visionAr', 'visionEn',
+          'missionAr', 'missionEn', 'valuesAr', 'valuesEn',
+          'phone', 'whatsapp', 'phoneSaudi', 'whatsappSaudi', 'phoneYemen', 'whatsappYemen', 'email', 'addressAr', 'addressEn',
+          'workingHoursAr', 'workingHoursEn',
+          'socialInstagram', 'socialX', 'socialFacebook', 'socialSnapchat',
+          'timezone', 'clockFormat', 'updatedAt'
+        ]) &&
+        data.companyNameAr is string && data.companyNameAr.size() >= 2 && data.companyNameAr.size() <= 140 &&
+        data.companyNameEn is string && data.companyNameEn.size() >= 2 && data.companyNameEn.size() <= 140 &&
+        data.heroTitleAr is string && data.heroTitleAr.size() >= 2 && data.heroTitleAr.size() <= 180 &&
+        data.heroTitleEn is string && data.heroTitleEn.size() >= 2 && data.heroTitleEn.size() <= 180 &&
+        data.heroSubtitleAr is string && data.heroSubtitleAr.size() >= 2 && data.heroSubtitleAr.size() <= 400 &&
+        data.heroSubtitleEn is string && data.heroSubtitleEn.size() >= 2 && data.heroSubtitleEn.size() <= 400 &&
+        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 500)) &&
+        (!('aboutTextAr' in data) || (data.aboutTextAr is string && data.aboutTextAr.size() <= 1500)) &&
+        (!('aboutTextEn' in data) || (data.aboutTextEn is string && data.aboutTextEn.size() <= 1500)) &&
+        (!('visionAr' in data) || (data.visionAr is string && data.visionAr.size() <= 500)) &&
+        (!('visionEn' in data) || (data.visionEn is string && data.visionEn.size() <= 500)) &&
+        (!('missionAr' in data) || (data.missionAr is string && data.missionAr.size() <= 500)) &&
+        (!('missionEn' in data) || (data.missionEn is string && data.missionEn.size() <= 500)) &&
+        (!('valuesAr' in data) || (data.valuesAr is string && data.valuesAr.size() <= 500)) &&
+        (!('valuesEn' in data) || (data.valuesEn is string && data.valuesEn.size() <= 500)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40)) &&
+        (!('phoneSaudi' in data) || (data.phoneSaudi is string && data.phoneSaudi.size() <= 40)) &&
+        (!('whatsappSaudi' in data) || (data.whatsappSaudi is string && data.whatsappSaudi.size() <= 40)) &&
+        (!('phoneYemen' in data) || (data.phoneYemen is string && data.phoneYemen.size() <= 40)) &&
+        (!('whatsappYemen' in data) || (data.whatsappYemen is string && data.whatsappYemen.size() <= 40)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 140)) &&
+        (!('addressAr' in data) || (data.addressAr is string && data.addressAr.size() <= 250)) &&
+        (!('addressEn' in data) || (data.addressEn is string && data.addressEn.size() <= 250)) &&
+        (!('workingHoursAr' in data) || (data.workingHoursAr is string && data.workingHoursAr.size() <= 160)) &&
+        (!('workingHoursEn' in data) || (data.workingHoursEn is string && data.workingHoursEn.size() <= 160)) &&
+        (!('socialInstagram' in data) || (data.socialInstagram is string && data.socialInstagram.size() <= 250)) &&
+        (!('socialX' in data) || (data.socialX is string && data.socialX.size() <= 250)) &&
+        (!('socialFacebook' in data) || (data.socialFacebook is string && data.socialFacebook.size() <= 250)) &&
+        (!('socialSnapchat' in data) || (data.socialSnapchat is string && data.socialSnapchat.size() <= 250)) &&
+        (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 64)) &&
+        (!('clockFormat' in data) || data.clockFormat in ['12h', '24h']) &&
+        data.updatedAt is timestamp;
+    }
+
+    // AdminUser validator
+    function isValidAdminUserData(data) {
+      return data.keys().hasAll(['email', 'role', 'addedAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'addedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        data.role in ['super_admin', 'admin'] &&
+        data.addedAt is timestamp;
+    }
+
+    // Connectivity health-check doc
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Customer Booking Requests (PII strictly isolated to Admin reads; public create only with status=='new')
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(bookingId) &&
+        isValidBookingData(incoming()) &&
+        incoming().status == 'new' &&
+        !('adminNote' in incoming()) &&
+        !('statusReason' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId) &&
+        isValidBookingData(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().referenceCode == existing().referenceCode &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusReason', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Privacy-Preserving Public Order Status Lookup (SHA-256 keyed, zero PII, list blocked for public)
+    match /booking_status_lookup/{lookupId} {
+      allow get: if isValidLookupHash(lookupId);
+      allow list: if isAdmin();
+      allow create: if isValidLookupHash(lookupId) &&
+        isValidBookingStatusLookupData(incoming()) &&
+        (
+          isAdmin() ||
+          (incoming().status == 'new' && !('statusReason' in incoming()) && incoming().createdAt == request.time)
+        ) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidLookupHash(lookupId) &&
+        isValidBookingStatusLookupData(incoming()) &&
+        isAdmin() &&
+        incoming().referenceCode == existing().referenceCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusReason', 'updatedAt']);
+      allow delete: if isValidLookupHash(lookupId) && isAdmin();
+    }
+
+    // Customer Contact Messages (PII strictly isolated to Admin reads; public create only with status=='unread')
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) &&
+        isValidContactData(incoming()) &&
+        incoming().status == 'unread' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(messageId) &&
+        isValidContactData(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // Dynamic FAQs
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(faqId) && isAdmin() && isValidFaqData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(faqId) && isAdmin() && isValidFaqData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(faqId) && isAdmin();
+    }
+
+    // Immutable Security Audit Trail
+    match /security_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isValidSecurityLogData(incoming()) &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            incoming().eventType == 'admin_login_denied' &&
+            incoming().severity in ['warning', 'critical'] &&
+            (!('actorEmail' in incoming()) || incoming().actorEmail == request.auth.token.email)
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Public Catalog: Services (Public read of active or admin read all; Admin write)
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(serviceId) && isAdmin() && isValidServiceData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(serviceId) && isAdmin() && isValidServiceData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    // Public Catalog: Hajj & Umrah Programs
+    match /hajj_umrah_programs/{programId} {
+      allow get: if isValidId(programId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(programId) && isAdmin() && isValidProgramData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(programId) && isAdmin() && isValidProgramData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(programId) && isAdmin();
+    }
+
+    // Public Catalog: Travel & Seasonal Offers
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(offerId) && isAdmin() && isValidOfferData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(offerId) && isAdmin() && isValidOfferData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(offerId) && isAdmin();
+    }
+
+    // Public Catalog: Destinations
+    match /destinations/{destinationId} {
+      allow get: if isValidId(destinationId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(destinationId) && isAdmin() && isValidDestinationData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(destinationId) && isAdmin() && isValidDestinationData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(destinationId) && isAdmin();
+    }
+
+    // Site Images Gallery
+    match /site_images/{imageId} {
+      allow get: if isValidId(imageId);
+      allow list: if resource.data.slotKey is string;
+      allow create: if isValidId(imageId) && isAdmin() && isValidSiteImageData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(imageId) && isAdmin() && isValidSiteImageData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(imageId) && isAdmin();
+    }
+
+    // Global Site Settings (Company Info, Contact Info, Hero Copy)
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if resource.data.companyNameAr is string;
+      allow create: if isValidId(settingId) && isAdmin() && isValidSiteSettingsData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidSiteSettingsData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // Admins RBAC Registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminUserData(incoming()) && incoming().addedAt == request.time;
+      allow update: if isValidId(adminUid) && isAdmin() && isValidAdminUserData(incoming()) && incoming().addedAt == existing().addedAt;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}
