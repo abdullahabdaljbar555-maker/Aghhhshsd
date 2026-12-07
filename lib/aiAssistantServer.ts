@@ -73,19 +73,71 @@ let cachedKey: string | null = null;
 let sharedAi: GoogleGenAI | null = null;
 let sharedTtsAi: GoogleGenAI | null = null;
 
-function resolveGeminiApiKey(): string | null {
-  const key = (process.env.GEMINI_API_KEY || '').trim();
-  if (!key || key === 'MY_GEMINI_API_KEY') return null;
-  return key;
+const PLACEHOLDER_KEYS = new Set([
+  'MY_GEMINI_API_KEY',
+  'YOUR_GEMINI_API_KEY',
+  'YOUR_API_KEY',
+  'GEMINI_API_KEY',
+]);
+
+function sanitizeEnvValue(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim();
 }
 
-function getAiClients(): { ai: GoogleGenAI; ttsAi: GoogleGenAI } | null {
-  const key = resolveGeminiApiKey();
-  if (!key) return null;
-  if (!sharedAi || !sharedTtsAi || cachedKey !== key) {
-    cachedKey = key;
+function isUsableKeyValue(val: string): boolean {
+  return Boolean(val) && !PLACEHOLDER_KEYS.has(val.toUpperCase());
+}
+
+function resolveGeminiApiKeyInfo(): { key: string; source: string } | null {
+  // 1. Canonical exact environment variable
+  const primary = sanitizeEnvValue(process.env.GEMINI_API_KEY);
+  if (isUsableKeyValue(primary)) {
+    return { key: primary, source: 'GEMINI_API_KEY' };
+  }
+
+  // 2. Normalized key name scan (handles accidental trailing spaces or invisible chars in env var names)
+  for (const [envName, envVal] of Object.entries(process.env)) {
+    const cleanName = envName
+      .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
+      .trim()
+      .toUpperCase();
+    if (cleanName === 'GEMINI_API_KEY') {
+      const cleanedVal = sanitizeEnvValue(envVal);
+      if (isUsableKeyValue(cleanedVal)) {
+        return { key: cleanedVal, source: envName };
+      }
+    }
+  }
+
+  // 3. Common documented server/framework env aliases
+  const fallbackNames = [
+    'GOOGLE_GENERATIVE_AI_API_KEY',
+    'GOOGLE_GEMINI_API_KEY',
+    'GOOGLE_API_KEY',
+    'VITE_GEMINI_API_KEY',
+  ];
+  for (const alias of fallbackNames) {
+    const cleanedVal = sanitizeEnvValue(process.env[alias]);
+    if (isUsableKeyValue(cleanedVal)) {
+      return { key: cleanedVal, source: alias };
+    }
+  }
+
+  return null;
+}
+
+function getAiClients(): { ai: GoogleGenAI; ttsAi: GoogleGenAI; keySource: string } | null {
+  const info = resolveGeminiApiKeyInfo();
+  if (!info) return null;
+  if (!sharedAi || !sharedTtsAi || cachedKey !== info.key) {
+    cachedKey = info.key;
     sharedAi = new GoogleGenAI({
-      apiKey: key,
+      apiKey: info.key,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
@@ -93,7 +145,7 @@ function getAiClients(): { ai: GoogleGenAI; ttsAi: GoogleGenAI } | null {
       },
     });
     sharedTtsAi = new GoogleGenAI({
-      apiKey: key,
+      apiKey: info.key,
       apiVersion: 'v1beta',
       httpOptions: {
         headers: {
@@ -102,11 +154,16 @@ function getAiClients(): { ai: GoogleGenAI; ttsAi: GoogleGenAI } | null {
       },
     });
   }
-  return { ai: sharedAi, ttsAi: sharedTtsAi };
+  return { ai: sharedAi, ttsAi: sharedTtsAi, keySource: info.source };
 }
 
 export async function getAiHealthStatus(runtime: 'express' | 'vercel'): Promise<ChatEndpointResult> {
-  const configured = Boolean(resolveGeminiApiKey());
+  const keyInfo = resolveGeminiApiKeyInfo();
+  const configured = Boolean(keyInfo);
+  const matchingEnvVarNames = Object.keys(process.env)
+    .filter((k) => /gemini|google_generative|google_api/i.test(k))
+    .map((k) => k.trim());
+
   let assistantEnabled = true;
   try {
     const snapshot = await getPublicCatalogSnapshot();
@@ -119,6 +176,9 @@ export async function getAiHealthStatus(runtime: 'express' | 'vercel'): Promise<
     body: {
       ok: configured,
       configured,
+      keySource: keyInfo?.source || null,
+      matchingEnvVarNames,
+      vercelEnv: process.env.VERCEL_ENV || null,
       assistantEnabled,
       runtime,
       model: 'gemini-4-hydrogen',
@@ -677,11 +737,18 @@ export async function handleAiChatRequest(
 
   const clients = getAiClients();
   if (!clients) {
+    console.warn('[AlMasar AI] GEMINI_API_KEY not found in process.env', {
+      vercelEnv: process.env.VERCEL_ENV || null,
+      matchingEnvVarNames: Object.keys(process.env).filter((k) =>
+        /gemini|google_generative|google_api/i.test(k)
+      ),
+    });
     return {
       status: 503,
       body: {
         ok: false,
         code: 'AI_NOT_CONFIGURED',
+        vercelEnv: process.env.VERCEL_ENV || null,
         messageAr:
           'خدمة الذكاء الاصطناعي غير مفعّلة في إعدادات البيئة بعد (GEMINI_API_KEY). يمكنك تصفح الخدمات وتقديم الطلبات مباشرة عبر الموقع أو الواتساب.',
         messageEn:
@@ -754,18 +821,37 @@ export async function handleAiChatRequest(
   ];
 
   try {
-    const response = await withTransientRetry(() =>
-      clients.ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: CHAT_RESPONSE_SCHEMA,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      })
-    );
+    let response;
+    try {
+      response = await withTransientRetry(() =>
+        clients.ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: CHAT_RESPONSE_SCHEMA,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        })
+      );
+    } catch (primaryErr) {
+      if (extractUpstreamStatus(primaryErr) === 404) {
+        response = await withTransientRetry(() =>
+          clients.ai.models.generateContent({
+            model: 'gemini-3.1-flash-lite',
+            contents,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: CHAT_RESPONSE_SCHEMA,
+            },
+          })
+        );
+      } else {
+        throw primaryErr;
+      }
+    }
 
     const rawOutput = stripMarkdownJsonFence(response.text || '');
     if (!rawOutput) {
@@ -943,24 +1029,39 @@ export async function handleAiTranscribeRequest(
   }
 
   try {
-    const response = await withTransientRetry(() =>
-      clients.ai.models.generateContent({
-        model: 'gemini-3.5-transcribe',
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType,
-                data: audioBase64,
-              },
-            },
-            {
-              text: 'Transcribe this spoken Arabic (Saudi/Yemeni/Gulf/Modern Standard Arabic) or English travel customer inquiry verbatim. Return ONLY the clean spoken transcript text without commentary or quotes. If there is no intelligible speech, return literally: __NO_SPEECH__',
-            },
-          ],
+    let response;
+    const transcribeContents = {
+      parts: [
+        {
+          inlineData: {
+            mimeType,
+            data: audioBase64,
+          },
         },
-      })
-    );
+        {
+          text: 'Transcribe this spoken Arabic (Saudi/Yemeni/Gulf/Modern Standard Arabic) or English travel customer inquiry verbatim. Return ONLY the clean spoken transcript text without commentary or quotes. If there is no intelligible speech, return literally: __NO_SPEECH__',
+        },
+      ],
+    };
+    try {
+      response = await withTransientRetry(() =>
+        clients.ai.models.generateContent({
+          model: 'gemini-3.5-transcribe',
+          contents: transcribeContents,
+        })
+      );
+    } catch (primaryErr) {
+      if (extractUpstreamStatus(primaryErr) === 404) {
+        response = await withTransientRetry(() =>
+          clients.ai.models.generateContent({
+            model: 'gemini-3.1-flash-lite',
+            contents: transcribeContents,
+          })
+        );
+      } else {
+        throw primaryErr;
+      }
+    }
 
     const transcript = (response.text || '').trim();
     if (!transcript || transcript === '__NO_SPEECH__') {

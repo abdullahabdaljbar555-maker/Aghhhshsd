@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import dotenv from 'dotenv';
 import {
   getAiHealthStatus,
   handleAiChatRequest,
@@ -10,6 +11,8 @@ import {
   getClientIpFromHeaders,
   validatePostOrigin,
 } from '../../lib/securityCore.js';
+
+dotenv.config({ quiet: true });
 
 interface ServerlessReq extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;
