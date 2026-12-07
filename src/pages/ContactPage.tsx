@@ -29,6 +29,7 @@ import {
   verifyServerSubmission,
   type SecurityChallenge,
 } from '../services/securityClient';
+import { sanitizeHttpUrl } from '../utils/urlSafety';
 import type { Language, SiteSettings } from '../types';
 
 interface ContactPageProps {
@@ -78,11 +79,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const yemenPhone = settings.phoneYemen?.trim() || OFFICIAL_CONTACTS.yemenPhone;
 
   const socialItems = [
-    { label: 'Instagram', url: settings.socialInstagram },
-    { label: 'X (Twitter)', url: settings.socialX },
-    { label: 'Facebook', url: settings.socialFacebook },
-    { label: 'Snapchat', url: settings.socialSnapchat },
-  ].filter((s) => Boolean(s.url && s.url.trim()));
+    { label: 'Instagram', url: sanitizeHttpUrl(settings.socialInstagram) },
+    { label: 'X (Twitter)', url: sanitizeHttpUrl(settings.socialX) },
+    { label: 'Facebook', url: sanitizeHttpUrl(settings.socialFacebook) },
+    { label: 'Snapchat', url: sanitizeHttpUrl(settings.socialSnapchat) },
+  ].filter((s): s is { label: string; url: string } => Boolean(s.url));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

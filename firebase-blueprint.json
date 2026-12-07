@@ -63,7 +63,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["new", "reviewing", "in_progress", "awaiting_info", "completed", "rejected", "cancelled"]
+          "enum": ["new", "reviewing", "contacted", "confirmed", "in_progress", "awaiting_info", "completed", "rejected", "cancelled"]
         },
         "statusReason": {
           "type": "string",
@@ -120,7 +120,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["new", "reviewing", "in_progress", "awaiting_info", "completed", "rejected", "cancelled"]
+          "enum": ["new", "reviewing", "contacted", "confirmed", "in_progress", "awaiting_info", "completed", "rejected", "cancelled"]
         },
         "statusReason": {
           "type": "string",
@@ -309,12 +309,23 @@
     },
     "TravelOffer": {
       "title": "TravelOffer",
-      "description": "Manageable travel, hotel, tour, and seasonal offers.",
+      "description": "Manageable travel, Hajj, Umrah, visa, flight, and international transport offers.",
       "type": "object",
       "properties": {
         "category": {
           "type": "string",
-          "enum": ["travel", "hotel", "package", "seasonal"]
+          "enum": [
+            "hajj",
+            "umrah",
+            "family_visit",
+            "work_visa",
+            "flight",
+            "transport",
+            "travel",
+            "hotel",
+            "package",
+            "seasonal"
+          ]
         },
         "titleAr": { "type": "string", "minLength": 2, "maxLength": 140 },
         "titleEn": { "type": "string", "minLength": 2, "maxLength": 140 },
@@ -328,6 +339,10 @@
         "durationEn": { "type": "string", "maxLength": 80 },
         "priceLabelAr": { "type": "string", "maxLength": 80 },
         "priceLabelEn": { "type": "string", "maxLength": 80 },
+        "previousPriceAr": { "type": "string", "maxLength": 80 },
+        "previousPriceEn": { "type": "string", "maxLength": 80 },
+        "validFrom": { "type": "string", "maxLength": 20 },
+        "validUntil": { "type": "string", "maxLength": 20 },
         "imageUrl": { "type": "string", "maxLength": 500 },
         "isActive": { "type": "boolean" },
         "sortOrder": { "type": "number" },
@@ -343,6 +358,26 @@
         "sortOrder",
         "updatedAt"
       ]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed offer image asset uploaded by verified admins.",
+      "type": "object",
+      "properties": {
+        "dataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 350000,
+          "pattern": "^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp"]
+        },
+        "fileName": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dataUrl", "mimeType", "createdAt"]
     },
     "Destination": {
       "title": "Destination",
@@ -461,6 +496,67 @@
         "addedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "role", "addedAt"]
+    },
+    "AiAssistantSettings": {
+      "title": "AiAssistantSettings",
+      "description": "Configuration for Al Masar Intelligent Travel Assistant.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "assistantNameAr": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "assistantNameEn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "taglineAr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "taglineEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "welcomeMessageAr": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "welcomeMessageEn": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "personaAr": { "type": "string", "maxLength": 1000 },
+        "personaEn": { "type": "string", "maxLength": 1000 },
+        "approvedNotesAr": { "type": "string", "maxLength": 2500 },
+        "approvedNotesEn": { "type": "string", "maxLength": 2500 },
+        "allowedCategories": { "type": "array" },
+        "voiceEnabled": { "type": "boolean" },
+        "ttsEnabled": { "type": "boolean" },
+        "ttsVoice": { "type": "string", "enum": ["Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus"] },
+        "autoSpeakResponses": { "type": "boolean" },
+        "maxTurnsPerSession": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "enabled",
+        "assistantNameAr",
+        "assistantNameEn",
+        "welcomeMessageAr",
+        "welcomeMessageEn",
+        "voiceEnabled",
+        "ttsEnabled",
+        "ttsVoice",
+        "updatedAt"
+      ]
+    },
+    "AiAssistantLog": {
+      "title": "AiAssistantLog",
+      "description": "Privacy-safe AI Assistant usage and security telemetry events (no customer PII).",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "conversation_started",
+            "inquiry_answered",
+            "off_topic_blocked",
+            "injection_blocked",
+            "voice_used",
+            "booking_submitted",
+            "technical_error"
+          ]
+        },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "summaryAr": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "summaryEn": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "errorCode": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "severity", "summaryAr", "summaryEn", "createdAt"]
     }
   },
   "firestore": {
@@ -486,7 +582,11 @@
     },
     "/offers/{offerId}": {
       "schema": { "$ref": "#/entities/TravelOffer" },
-      "description": "Travel, hotel, seasonal, and tour offers."
+      "description": "Service-categorized travel, Hajj, Umrah, visa, flight, and transport offers."
+    },
+    "/media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Compressed image assets uploaded by authorized admins for offers."
     },
     "/destinations/{destinationId}": {
       "schema": { "$ref": "#/entities/Destination" },
@@ -511,6 +611,14 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Authorized administrator accounts."
+    },
+    "/ai_assistant_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AiAssistantSettings" },
+      "description": "Admin-managed settings for Al Masar Intelligent Assistant."
+    },
+    "/ai_assistant_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AiAssistantLog" },
+      "description": "Privacy-preserving AI Assistant analytics & security guard logs."
     }
   }
 }

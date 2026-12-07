@@ -2,6 +2,7 @@
 
 @theme {
   --font-display: "El Messiri", "Cairo", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-calligraphy: "Amiri", "El Messiri", "Cairo", serif;
   --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
@@ -34,6 +35,10 @@
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+  }
+
+  .font-calligraphy {
+    font-family: var(--font-calligraphy);
   }
 
   .tabular-nums {

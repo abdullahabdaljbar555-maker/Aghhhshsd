@@ -10,7 +10,6 @@ interface BrandLogoProps {
   surface?: 'dark' | 'light';
   shimmer?: boolean;
   reveal?: boolean;
-  glow?: boolean;
   className?: string;
   alt?: string;
 }
@@ -26,15 +25,13 @@ const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
 
 /**
  * Official Al Masar Travel & Hajj Services transparent brand mark.
- * Uses full alpha transparency PNG (no white background box) and subtle
- * optional ambient gold glow that blends seamlessly into dark or light surfaces.
+ * Uses full alpha transparency PNG (no white background box) for crisp dark/light surface integration.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   size = 'sm',
   surface = 'dark',
   shimmer = false,
   reveal = false,
-  glow = false,
   className = '',
   alt = 'المسار للسفريات وخدمات الحج والعمرة — AL MASAR TRAVEL',
 }) => {
@@ -45,33 +42,26 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     <div
       className={`relative inline-flex items-center justify-center select-none shrink-0 ${SIZE_CLASSES[size]} aspect-[707/261] ${className}`}
     >
-      {glow && (
+      <img
+        src={src}
+        alt={alt}
+        draggable={false}
+        className="w-full h-full object-contain pointer-events-none"
+      />
+
+      {shimmer && !prefersReduced && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-x-6 -inset-y-4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(201,152,45,0.28)_0%,rgba(201,152,45,0.08)_48%,transparent_75%)] blur-xl"
-        />
-      )}
-
-      <div className="relative w-full h-full overflow-hidden flex items-center justify-center">
-        <img
-          src={src}
-          alt={alt}
-          draggable={false}
-          className={`w-full h-full object-contain pointer-events-none ${
-            glow ? 'drop-shadow-[0_0_18px_rgba(201,152,45,0.28)]' : ''
-          }`}
-        />
-
-        {shimmer && !prefersReduced && (
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
           <motion.div
-            aria-hidden="true"
             initial={{ x: '-140%' }}
             animate={{ x: '160%' }}
             transition={{ duration: 1.5, delay: 0.35, ease: LUXURY_EASE }}
-            className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[#EDD5A4]/35 to-transparent"
+            className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[#EDD5A4]/25 to-transparent"
           />
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 

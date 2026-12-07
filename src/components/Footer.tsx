@@ -5,6 +5,7 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { BrandLogo } from './BrandLogo';
 import { formatWhatsAppUrl } from './DualWhatsAppButtons';
 import { FadeUpSection, StaggerGrid, StaggerItem } from './MotionPrimitives';
+import { sanitizeHttpUrl } from '../utils/urlSafety';
 import type { Language, SiteSettings, TravelService } from '../types';
 
 interface FooterProps {
@@ -25,11 +26,11 @@ export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) =>
   const yemenWa = settings.whatsappYemen?.trim() || OFFICIAL_CONTACTS.yemenWhatsapp;
 
   const socialItems = [
-    { label: 'Instagram', url: settings.socialInstagram },
-    { label: 'X', url: settings.socialX },
-    { label: 'Facebook', url: settings.socialFacebook },
-    { label: 'Snapchat', url: settings.socialSnapchat },
-  ].filter((s) => Boolean(s.url && s.url.trim()));
+    { label: 'Instagram', url: sanitizeHttpUrl(settings.socialInstagram) },
+    { label: 'X', url: sanitizeHttpUrl(settings.socialX) },
+    { label: 'Facebook', url: sanitizeHttpUrl(settings.socialFacebook) },
+    { label: 'Snapchat', url: sanitizeHttpUrl(settings.socialSnapchat) },
+  ].filter((s): s is { label: string; url: string } => Boolean(s.url));
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });

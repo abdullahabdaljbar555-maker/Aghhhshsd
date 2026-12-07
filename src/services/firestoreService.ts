@@ -16,16 +16,17 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
-  DEFAULT_DESTINATIONS,
-  DEFAULT_HAJJ_UMRAH_PROGRAMS,
-  DEFAULT_OFFERS,
+  DEFAULT_AI_ASSISTANT_SETTINGS,
   DEFAULT_SERVICES,
   DEFAULT_SITE_IMAGES,
   DEFAULT_SITE_SETTINGS,
   FAQ_ITEMS,
+  KNOWN_DEMO_IDS,
 } from '../data/defaults';
 import type {
   AdminUser,
+  AiAssistantLog,
+  AiAssistantSettings,
   BookingRequest,
   BookingStatus,
   BookingStatusLookup,
@@ -510,6 +511,13 @@ export async function adminFetchAllOffers(): Promise<TravelOffer[]> {
 
 export async function adminSaveOffer(item: TravelOffer): Promise<void> {
   const id = item.id.replace(/[^a-zA-Z0-9_\-]/g, '-').slice(0, 128);
+  const validFromClean = /^\d{4}-\d{2}-\d{2}$/.test((item.validFrom || '').trim())
+    ? (item.validFrom || '').trim()
+    : '';
+  const validUntilClean = /^\d{4}-\d{2}-\d{2}$/.test((item.validUntil || '').trim())
+    ? (item.validUntil || '').trim()
+    : '';
+
   const payload: Record<string, unknown> = {
     category: item.category,
     titleAr: clampStr(item.titleAr, 140),
@@ -524,6 +532,10 @@ export async function adminSaveOffer(item: TravelOffer): Promise<void> {
     durationEn: clampStr(item.durationEn, 80),
     priceLabelAr: clampStr(item.priceLabelAr, 80),
     priceLabelEn: clampStr(item.priceLabelEn, 80),
+    previousPriceAr: clampStr(item.previousPriceAr, 80),
+    previousPriceEn: clampStr(item.previousPriceEn, 80),
+    validFrom: validFromClean,
+    validUntil: validUntilClean,
     isActive: Boolean(item.isActive),
     sortOrder: Math.max(0, Math.min(1000, Number(item.sortOrder) || 0)),
     updatedAt: serverTimestamp(),
@@ -534,6 +546,44 @@ export async function adminSaveOffer(item: TravelOffer): Promise<void> {
     await setDoc(doc(db, 'offers', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `offers/${id}`);
+  }
+}
+
+const mediaCache = new Map<string, string>();
+
+export async function adminUploadMediaAsset(
+  dataUrl: string,
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp',
+  fileName: string
+): Promise<string> {
+  const assetId = `offer_img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const payload = {
+    dataUrl,
+    mimeType,
+    fileName: clampStr(fileName, 140),
+    createdAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'media_assets', assetId), payload);
+    mediaCache.set(assetId, dataUrl);
+    return `media://${assetId}`;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `media_assets/${assetId}`);
+  }
+}
+
+export async function fetchMediaAssetDataUrl(assetId: string): Promise<string | null> {
+  const cleanId = assetId.replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 128);
+  if (!cleanId) return null;
+  if (mediaCache.has(cleanId)) return mediaCache.get(cleanId) || null;
+  try {
+    const snap = await getDoc(doc(db, 'media_assets', cleanId));
+    if (!snap.exists()) return null;
+    const dataUrl = (snap.data() as { dataUrl?: string }).dataUrl || null;
+    if (dataUrl) mediaCache.set(cleanId, dataUrl);
+    return dataUrl;
+  } catch {
+    return null;
   }
 }
 
@@ -781,18 +831,6 @@ export async function adminSeedDefaultCatalog(): Promise<void> {
       const { id, ...rest } = s;
       batch.set(doc(db, 'services', id), { ...rest, updatedAt: ts });
     }
-    for (const p of DEFAULT_HAJJ_UMRAH_PROGRAMS) {
-      const { id, ...rest } = p;
-      batch.set(doc(db, 'hajj_umrah_programs', id), { ...rest, updatedAt: ts });
-    }
-    for (const o of DEFAULT_OFFERS) {
-      const { id, ...rest } = o;
-      batch.set(doc(db, 'offers', id), { ...rest, updatedAt: ts });
-    }
-    for (const d of DEFAULT_DESTINATIONS) {
-      const { id, ...rest } = d;
-      batch.set(doc(db, 'destinations', id), { ...rest, updatedAt: ts });
-    }
     for (const img of DEFAULT_SITE_IMAGES) {
       const { id, ...rest } = img;
       batch.set(doc(db, 'site_images', id), { ...rest, updatedAt: ts });
@@ -807,3 +845,139 @@ export async function adminSeedDefaultCatalog(): Promise<void> {
     handleFirestoreError(error, OperationType.WRITE, 'batch_seed');
   }
 }
+
+export async function adminCleanupDemoCatalog(): Promise<{
+  deletedOffers: number;
+  deletedPrograms: number;
+  deletedDestinations: number;
+}> {
+  try {
+    const [offersSnap, programsSnap, destSnap] = await Promise.all([
+      getDocs(query(collection(db, 'offers'), limit(100))),
+      getDocs(query(collection(db, 'hajj_umrah_programs'), limit(100))),
+      getDocs(query(collection(db, 'destinations'), limit(100))),
+    ]);
+
+    const demoOfferSet = new Set<string>(KNOWN_DEMO_IDS.offers);
+    const demoProgramSet = new Set<string>(KNOWN_DEMO_IDS.programs);
+    const demoDestSet = new Set<string>(KNOWN_DEMO_IDS.destinations);
+
+    const batch = writeBatch(db);
+    let deletedOffers = 0;
+    let deletedPrograms = 0;
+    let deletedDestinations = 0;
+
+    for (const d of offersSnap.docs) {
+      if (demoOfferSet.has(d.id)) {
+        batch.delete(d.ref);
+        deletedOffers += 1;
+      }
+    }
+    for (const d of programsSnap.docs) {
+      if (demoProgramSet.has(d.id)) {
+        batch.delete(d.ref);
+        deletedPrograms += 1;
+      }
+    }
+    for (const d of destSnap.docs) {
+      if (demoDestSet.has(d.id)) {
+        batch.delete(d.ref);
+        deletedDestinations += 1;
+      }
+    }
+
+    if (deletedOffers + deletedPrograms + deletedDestinations > 0) {
+      await batch.commit();
+    }
+
+    return { deletedOffers, deletedPrograms, deletedDestinations };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'cleanup_demo_catalog');
+  }
+}
+
+// ---------------- AL MASAR AI ASSISTANT SETTINGS & LOGS ----------------
+
+export async function fetchAiAssistantSettings(): Promise<AiAssistantSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'ai_assistant_settings', 'default'));
+    if (!snap.exists()) return DEFAULT_AI_ASSISTANT_SETTINGS;
+    return {
+      ...DEFAULT_AI_ASSISTANT_SETTINGS,
+      ...(snap.data() as Partial<AiAssistantSettings>),
+    };
+  } catch {
+    return DEFAULT_AI_ASSISTANT_SETTINGS;
+  }
+}
+
+export async function adminSaveAiAssistantSettings(
+  settings: AiAssistantSettings
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    enabled: Boolean(settings.enabled),
+    assistantNameAr: clampStr(settings.assistantNameAr || DEFAULT_AI_ASSISTANT_SETTINGS.assistantNameAr, 100),
+    assistantNameEn: clampStr(settings.assistantNameEn || DEFAULT_AI_ASSISTANT_SETTINGS.assistantNameEn, 100),
+    taglineAr: clampStr(settings.taglineAr || DEFAULT_AI_ASSISTANT_SETTINGS.taglineAr, 160),
+    taglineEn: clampStr(settings.taglineEn || DEFAULT_AI_ASSISTANT_SETTINGS.taglineEn, 160),
+    welcomeMessageAr: clampStr(settings.welcomeMessageAr || DEFAULT_AI_ASSISTANT_SETTINGS.welcomeMessageAr, 600),
+    welcomeMessageEn: clampStr(settings.welcomeMessageEn || DEFAULT_AI_ASSISTANT_SETTINGS.welcomeMessageEn, 600),
+    personaAr: clampStr(settings.personaAr || '', 1000),
+    personaEn: clampStr(settings.personaEn || '', 1000),
+    approvedNotesAr: clampStr(settings.approvedNotesAr || '', 2500),
+    approvedNotesEn: clampStr(settings.approvedNotesEn || '', 2500),
+    allowedCategories: (settings.allowedCategories || []).slice(0, 8),
+    voiceEnabled: Boolean(settings.voiceEnabled),
+    ttsEnabled: Boolean(settings.ttsEnabled),
+    ttsVoice: settings.ttsVoice || 'Zephyr',
+    autoSpeakResponses: Boolean(settings.autoSpeakResponses),
+    maxTurnsPerSession: Math.max(5, Math.min(60, Math.round(Number(settings.maxTurnsPerSession) || 24))),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'ai_assistant_settings', 'default'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'ai_assistant_settings/default');
+  }
+}
+
+export async function logAiAssistantEvent(
+  entry: Omit<AiAssistantLog, 'id' | 'createdAt'>
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    eventType: entry.eventType,
+    severity: entry.severity,
+    summaryAr: clampStr(entry.summaryAr, 300),
+    summaryEn: clampStr(entry.summaryEn, 300),
+    createdAt: serverTimestamp(),
+  };
+  if (entry.errorCode && entry.errorCode.trim()) {
+    payload.errorCode = clampStr(entry.errorCode, 80);
+  }
+
+  try {
+    await addDoc(collection(db, 'ai_assistant_logs'), payload);
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function adminFetchAiAssistantLogs(): Promise<AiAssistantLog[]> {
+  try {
+    const q = query(collection(db, 'ai_assistant_logs'), orderBy('createdAt', 'desc'), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ ...(d.data() as Omit<AiAssistantLog, 'id'>), id: d.id }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'ai_assistant_logs');
+  }
+}
+
+export async function adminDeleteAiAssistantLog(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'ai_assistant_logs', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `ai_assistant_logs/${id}`);
+  }
+}
+

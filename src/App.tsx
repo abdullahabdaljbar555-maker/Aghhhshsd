@@ -1,9 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
-  DEFAULT_DESTINATIONS,
-  DEFAULT_HAJJ_UMRAH_PROGRAMS,
-  DEFAULT_OFFERS,
+  DEFAULT_AI_ASSISTANT_SETTINGS,
   DEFAULT_SERVICES,
   DEFAULT_SITE_SETTINGS,
   FAQ_ITEMS,
@@ -16,8 +14,10 @@ import {
   fetchActiveOffers,
   fetchActivePrograms,
   fetchActiveServices,
+  fetchAiAssistantSettings,
   fetchSiteSettings,
 } from './services/firestoreService';
+import { AlMasarAiAssistant } from './components/AlMasarAiAssistant';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingActions } from './components/FloatingActions';
 import { Footer } from './components/Footer';
@@ -34,6 +34,7 @@ import { HomePage } from './pages/HomePage';
 import { OffersPage } from './pages/OffersPage';
 import { ServicesPage } from './pages/ServicesPage';
 import type {
+  AiAssistantSettings,
   BookingPrefill,
   Destination,
   FaqItem,
@@ -86,10 +87,11 @@ export default function App() {
 
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [services, setServices] = useState<TravelService[]>(DEFAULT_SERVICES);
-  const [programs, setPrograms] = useState<HajjUmrahProgram[]>(DEFAULT_HAJJ_UMRAH_PROGRAMS);
-  const [offers, setOffers] = useState<TravelOffer[]>(DEFAULT_OFFERS);
-  const [destinations, setDestinations] = useState<Destination[]>(DEFAULT_DESTINATIONS);
+  const [programs, setPrograms] = useState<HajjUmrahProgram[]>([]);
+  const [offers, setOffers] = useState<TravelOffer[]>([]);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>(FAQ_ITEMS);
+  const [aiSettings, setAiSettings] = useState<AiAssistantSettings>(DEFAULT_AI_ASSISTANT_SETTINGS);
 
   const pushToast = useCallback((type: 'success' | 'error', text: string) => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -101,13 +103,14 @@ export default function App() {
 
   const loadPublicCatalog = useCallback(async () => {
     try {
-      const [cfg, svc, prog, off, dest, activeFaqs] = await Promise.all([
+      const [cfg, svc, prog, off, dest, activeFaqs, aiCfg] = await Promise.all([
         fetchSiteSettings(),
         fetchActiveServices(),
         fetchActivePrograms(),
         fetchActiveOffers(),
         fetchActiveDestinations(),
         fetchActiveFaqs(),
+        fetchAiAssistantSettings(),
       ]);
       if (cfg) {
         const isLegacyHeroTitle = cfg.heroTitleAr === 'نسجّل خطواتك إلى بيت الله وأجمل وجهات العالم';
@@ -128,13 +131,14 @@ export default function App() {
           clockFormat: cfg.clockFormat || DEFAULT_SITE_SETTINGS.clockFormat,
         });
       }
-      if (svc.length > 0) setServices(svc);
-      if (prog.length > 0) setPrograms(prog);
-      if (off.length > 0) setOffers(off);
-      if (dest.length > 0) setDestinations(dest);
-      if (activeFaqs.length > 0) setFaqs(activeFaqs);
+      setServices(svc.length > 0 ? svc : DEFAULT_SERVICES);
+      setPrograms(prog);
+      setOffers(off);
+      setDestinations(dest);
+      setFaqs(activeFaqs.length > 0 ? activeFaqs : FAQ_ITEMS);
+      setAiSettings(aiCfg);
     } catch {
-      // Fall back to curated defaults
+      // Keep structural services & FAQs on transient read error without injecting demo offers/programs
     }
   }, []);
 
@@ -235,6 +239,7 @@ export default function App() {
         <ServicesPage
           lang={lang}
           services={services}
+          offers={offers}
           settings={settings}
           onNavigate={navigate}
           onBookWithPrefill={handleBookWithPrefill}
@@ -250,6 +255,7 @@ export default function App() {
         <ServicesPage
           lang={lang}
           services={services}
+          offers={offers}
           settings={settings}
           selectedCategoryKey={validKey}
           onNavigate={navigate}
@@ -265,6 +271,7 @@ export default function App() {
         <ServicesPage
           lang={lang}
           services={services}
+          offers={offers}
           settings={settings}
           selectedSlug={slug}
           onNavigate={navigate}
@@ -400,6 +407,15 @@ export default function App() {
           lang={lang}
           settings={settings}
           onNavigate={navigate}
+        />
+
+        <AlMasarAiAssistant
+          lang={lang}
+          aiSettings={aiSettings}
+          siteSettings={settings}
+          onNavigate={navigate}
+          onBookWithPrefill={handleBookWithPrefill}
+          onToast={pushToast}
         />
 
         <SearchModal

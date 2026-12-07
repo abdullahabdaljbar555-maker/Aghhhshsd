@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
+  Bot,
   Briefcase,
   Building2,
   ClipboardList,
@@ -21,14 +22,17 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { auth, googleProvider } from '../firebase';
 import {
+  DEFAULT_AI_ASSISTANT_SETTINGS,
   BOOKING_STATUS_META,
   BOOKING_STATUS_ORDER,
   SERVICE_TYPE_LABELS,
 } from '../data/defaults';
 import {
+  adminCleanupDemoCatalog,
   adminDeleteBooking,
   adminDeleteContactMessage,
   adminFetchAdmins,
+  adminFetchAiAssistantLogs,
   adminFetchAllDestinations,
   adminFetchAllFaqs,
   adminFetchAllOffers,
@@ -40,6 +44,7 @@ import {
   adminUpdateBooking,
   adminUpdateContactStatus,
   checkIsAdminUser,
+  fetchAiAssistantSettings,
   fetchSiteImages,
   fetchSiteSettings,
   logSecurityEvent,
@@ -52,10 +57,13 @@ import {
   SiteImagesManager,
   SiteSettingsManager,
 } from '../components/AdminCatalogManagers';
+import { AiAssistantAdminTab } from '../components/AiAssistantAdminTab';
 import { FaqManager } from '../components/FaqManager';
 import { SecurityCenterTab } from '../components/SecurityCenterTab';
 import type {
   AdminUser,
+  AiAssistantLog,
+  AiAssistantSettings,
   BookingRequest,
   BookingStatus,
   ContactMessage,
@@ -78,6 +86,7 @@ type AdminTab =
   | 'services'
   | 'destinations'
   | 'faqs'
+  | 'ai_assistant'
   | 'images'
   | 'security'
   | 'settings';
@@ -124,6 +133,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [images, setImages] = useState<SiteImage[]>([]);
   const [settings, setSettings] = useState<SiteSettings>(currentSettings);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [aiSettings, setAiSettings] = useState<AiAssistantSettings>(DEFAULT_AI_ASSISTANT_SETTINGS);
+  const [aiLogs, setAiLogs] = useState<AiAssistantLog[]>([]);
 
   // Bookings filter & modal
   const [statusFilter, setStatusFilter] = useState<'all' | BookingStatus>('all');
@@ -240,7 +251,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     if (!isAdmin) return;
     setLoadingData(true);
     try {
-      const [b, m, p, o, s, d, f, imgs, cfg, adm] = await Promise.all([
+      const [b, m, p, o, s, d, f, imgs, cfg, adm, aiCfg, aiLogList] = await Promise.all([
         adminFetchBookings(),
         adminFetchContactMessages(),
         adminFetchAllPrograms(),
@@ -251,6 +262,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         fetchSiteImages(),
         fetchSiteSettings(),
         adminFetchAdmins(),
+        fetchAiAssistantSettings(),
+        adminFetchAiAssistantLogs(),
       ]);
       setBookings(b);
       setMessages(m);
@@ -262,6 +275,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       setImages(imgs);
       if (cfg) setSettings(cfg);
       setAdmins(adm);
+      setAiSettings(aiCfg);
+      setAiLogs(aiLogList);
       await onRefreshPublicCatalog();
     } catch {
       onToast('error', lang === 'ar' ? 'حدث خطأ في تحميل بيانات الإدارة.' : 'Error loading admin data.');
@@ -300,11 +315,39 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       onToast(
         'success',
         lang === 'ar'
-          ? 'تمت مزامنة القوالب الافتراضية والأسئلة الشائعة في قاعدة البيانات.'
-          : 'Default catalog & FAQs synced to Firestore.'
+          ? 'تمت مزامنة الهيكل الأساسي والأسئلة الشائعة في قاعدة البيانات.'
+          : 'Core services & FAQs synced to Firestore.'
       );
     } catch {
       onToast('error', lang === 'ar' ? 'تعذر مزامنة البيانات.' : 'Failed to sync catalog.');
+    }
+  };
+
+  const handleCleanupDemoCatalog = async () => {
+    try {
+      const res = await adminCleanupDemoCatalog();
+      const totalDeleted = res.deletedOffers + res.deletedPrograms + res.deletedDestinations;
+      void logSecurityEvent({
+        eventType: 'admin_action',
+        severity: 'warning',
+        actorEmail: user?.email || undefined,
+        summaryAr: `تنظيف ${totalDeleted} عنصراً تجريبياً من العروض والبرامج والوجهات`,
+        summaryEn: `Cleaned ${totalDeleted} seeded demo records from catalog`,
+        targetPath: 'cleanup_demo_catalog',
+      });
+      await loadAdminData();
+      onToast(
+        'success',
+        lang === 'ar'
+          ? totalDeleted > 0
+            ? `تم حذف ${totalDeleted} عناصر تجريبية من قاعدة البيانات دون المساس بالحجوزات.`
+            : 'قاعدة البيانات نظيفة بالفعل من أي عناصر تجريبية.'
+          : totalDeleted > 0
+            ? `Removed ${totalDeleted} demo catalog records cleanly.`
+            : 'Database is already clean of demo catalog records.'
+      );
+    } catch {
+      onToast('error', lang === 'ar' ? 'تعذر تنظيف البيانات التجريبية.' : 'Demo cleanup failed.');
     }
   };
 
@@ -401,16 +444,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   // KPI computations
   const totalBookings = bookings.length;
   const newBookings = bookings.filter((b) => b.status === 'new').length;
-  const inProgressBookings = bookings.filter((b) =>
-    b.status === 'reviewing' || b.status === 'in_progress' || b.status === 'awaiting_info'
+  const inProgressBookings = bookings.filter(
+    (b) =>
+      b.status === 'reviewing' ||
+      b.status === 'contacted' ||
+      b.status === 'confirmed' ||
+      b.status === 'in_progress' ||
+      b.status === 'awaiting_info'
   ).length;
   const completedBookings = bookings.filter((b) => b.status === 'completed').length;
   const unreadMessages = messages.filter((m) => m.status === 'unread').length;
 
-  const hasLegacyCancelled = bookings.some((b) => b.status === 'cancelled');
-  const filterStatuses: ('all' | BookingStatus)[] = hasLegacyCancelled
-    ? ['all', ...BOOKING_STATUS_ORDER, 'cancelled']
-    : ['all', ...BOOKING_STATUS_ORDER];
+  const filterStatuses: ('all' | BookingStatus)[] = ['all', ...BOOKING_STATUS_ORDER];
 
   const filteredBookings = bookings.filter((b) => {
     const matchStatus = statusFilter === 'all' ? true : b.status === statusFilter;
@@ -433,6 +478,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     { key: 'services', labelAr: 'الخدمات', labelEn: 'Services', icon: <Briefcase className="w-4 h-4" /> },
     { key: 'destinations', labelAr: 'الوجهات', labelEn: 'Destinations', icon: <MapPin className="w-4 h-4" /> },
     { key: 'faqs', labelAr: 'الأسئلة الشائعة', labelEn: 'FAQs', icon: <HelpCircle className="w-4 h-4" /> },
+    { key: 'ai_assistant', labelAr: 'مساعد المسار الذكي', labelEn: 'AI Assistant', icon: <Bot className="w-4 h-4" /> },
     { key: 'images', labelAr: 'صور الموقع', labelEn: 'Site Images', icon: <ImageIcon className="w-4 h-4" /> },
     { key: 'security', labelAr: 'مركز الأمان', labelEn: 'Security Center', icon: <ShieldCheck className="w-4 h-4" /> },
     { key: 'settings', labelAr: 'الشركة والإعدادات', labelEn: 'Settings & RBAC', icon: <Settings className="w-4 h-4" /> },
@@ -504,7 +550,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 hover:border-[#C9982D]/50 text-xs font-medium text-neutral-200 transition-colors"
           >
             <Database className="w-3.5 h-3.5 text-[#C9982D]" />
-            <span>{lang === 'ar' ? 'مزامنة القوالب الافتراضية' : 'Sync Default Catalog'}</span>
+            <span>{lang === 'ar' ? 'مزامنة القوالب الأساسية' : 'Sync Core Services'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCleanupDemoCatalog}
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-400/25 text-xs font-medium text-red-200 transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5 text-red-300" />
+            <span>{lang === 'ar' ? 'تنظيف البيانات التجريبية' : 'Clean Demo Catalog'}</span>
           </button>
           <button
             type="button"
@@ -798,6 +852,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             onToast={onToast}
           />
         )}
+        {activeTab === 'ai_assistant' && (
+          <AiAssistantAdminTab
+            lang={lang}
+            aiSettings={aiSettings}
+            aiLogs={aiLogs}
+            adminEmail={user.email || undefined}
+            onRefresh={loadAdminData}
+            onToast={onToast}
+          />
+        )}
         {activeTab === 'images' && (
           <SiteImagesManager lang={lang} images={images} onRefresh={loadAdminData} onToast={onToast} />
         )}
@@ -909,9 +973,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       {lang === 'ar' ? BOOKING_STATUS_META[st].ar : BOOKING_STATUS_META[st].en}
                     </option>
                   ))}
-                  <option value="cancelled">
-                    {lang === 'ar' ? BOOKING_STATUS_META.cancelled.ar : BOOKING_STATUS_META.cancelled.en}
-                  </option>
+                  {!BOOKING_STATUS_ORDER.includes(statusDraft) && BOOKING_STATUS_META[statusDraft] && (
+                    <option value={statusDraft}>
+                      {lang === 'ar'
+                        ? BOOKING_STATUS_META[statusDraft].ar
+                        : BOOKING_STATUS_META[statusDraft].en}
+                    </option>
+                  )}
                 </select>
               </div>
               <div>

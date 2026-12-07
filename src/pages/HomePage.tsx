@@ -10,7 +10,6 @@ import {
   MapPin,
   Plane,
   Search,
-  Share2,
   ShieldCheck,
   Stamp,
   Users,
@@ -23,11 +22,13 @@ import {
   SERVICE_CATEGORIES,
   SERVICE_TYPE_LABELS,
   inferCategoryForService,
+  selectFeaturedOffers,
 } from '../data/defaults';
 import { TRANSLATIONS } from '../i18n/translations';
 import { BrandLogo } from '../components/BrandLogo';
 import { DualWhatsAppButtons } from '../components/DualWhatsAppButtons';
 import { LiveHeritageClock } from '../components/LiveHeritageClock';
+import { OfferCard } from '../components/OfferCard';
 import {
   BlurFadeText,
   FadeUpSection,
@@ -92,7 +93,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [quickDate, setQuickDate] = useState('');
   const [quickAdults, setQuickAdults] = useState(1);
 
-  const [offerFilter, setOfferFilter] = useState<'all' | 'travel' | 'hotel' | 'package' | 'seasonal'>('all');
   const [sanctuarySlide, setSanctuarySlide] = useState(0);
 
   useEffect(() => {
@@ -126,7 +126,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     return map;
   }, [services]);
 
-  const filteredOffers = offers.filter((o) => (offerFilter === 'all' ? true : o.category === offerFilter));
+  const featuredOffers = useMemo(() => selectFeaturedOffers(offers, 3), [offers]);
 
   const rawTitle = lang === 'ar' ? settings.heroTitleAr : settings.heroTitleEn;
   const rawSubtitle = lang === 'ar' ? settings.heroSubtitleAr : settings.heroSubtitleEn;
@@ -218,26 +218,27 @@ export const HomePage: React.FC<HomePageProps> = ({
         />
 
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex flex-col items-center text-center">
-          {/* 1. Centered Transparent Official Logo (Zero White Box + Ambient Gold Glow) */}
-          <BrandLogo size="2xl" surface="dark" reveal shimmer glow alt={t.brandFull} />
+          {/* 1. Centered Transparent Official Logo */}
+          <BrandLogo size="2xl" surface="dark" reveal shimmer alt={t.brandFull} />
 
-          {/* 2. Company Name Directly Below Logo */}
+          {/* 2. Signature Calligraphy Tagline Directly Below Logo */}
           <motion.div
             initial={prefersReduced ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.16, ease: LUXURY_EASE }}
-            className="mt-2.5 flex flex-col items-center space-y-1"
+            className="mt-3 flex items-center justify-center gap-3.5"
           >
-            <div className="flex items-center gap-3">
-              <span className="h-[1px] w-7 sm:w-10 bg-[#C9982D]/65" aria-hidden="true" />
-              <span dir="ltr" className="text-xs sm:text-sm font-bold tracking-[0.26em] text-[#E0B85A]">
-                AL MASAR
-              </span>
-              <span className="h-[1px] w-7 sm:w-10 bg-[#C9982D]/65" aria-hidden="true" />
-            </div>
-            <p className="font-display text-base sm:text-xl font-bold text-white/95">
-              {lang === 'ar' ? settings.companyNameAr : settings.companyNameEn}
+            <span
+              className="h-[1px] w-8 sm:w-12 bg-gradient-to-r from-transparent to-[#C9982D]/70"
+              aria-hidden="true"
+            />
+            <p className="font-calligraphy text-xl sm:text-2xl lg:text-[28px] font-bold text-[#EDD5A4] tracking-wide">
+              {lang === 'ar' ? '«المسار.. مسارك إلى الخير»' : '«Al Masar.. Your Path to Goodness»'}
             </p>
+            <span
+              className="h-[1px] w-8 sm:w-12 bg-gradient-to-l from-transparent to-[#C9982D]/70"
+              aria-hidden="true"
+            />
           </motion.div>
 
           {/* 3. Elegant Welcome Headline & 4. Intro Copy */}
@@ -949,67 +950,70 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
           </div>
 
-          <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {programs.slice(0, 3).map((prog) => {
-              const priceLabel = lang === 'ar' ? prog.priceLabelAr : prog.priceLabelEn;
-              return (
-                <StaggerItem key={prog.id}>
-                  <article className="h-full bg-[#0D0D0D] border border-white/10 hover:border-[#C9982D]/70 rounded-2xl p-6 flex flex-col justify-between transition-colors duration-300">
-                    <div>
-                      <div className="flex items-center gap-2 text-xs text-[#E0B85A] mb-2">
-                        <span>
-                          {prog.category === 'hajj'
-                            ? lang === 'ar'
-                              ? 'الحج'
-                              : 'Hajj'
-                            : lang === 'ar'
-                              ? 'العمرة'
-                              : 'Umrah'}
-                        </span>
-                        {prog.durationAr && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{lang === 'ar' ? prog.durationAr : prog.durationEn}</span>
-                          </>
-                        )}
+          {programs.length > 0 && (
+            <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {programs.slice(0, 3).map((prog) => {
+                const priceLabel = lang === 'ar' ? prog.priceLabelAr : prog.priceLabelEn;
+                return (
+                  <StaggerItem key={prog.id}>
+                    <article className="h-full bg-[#0D0D0D] border border-white/10 hover:border-[#C9982D]/70 rounded-2xl p-6 flex flex-col justify-between transition-colors duration-300">
+                      <div>
+                        <div className="flex items-center gap-2 text-xs text-[#E0B85A] mb-2">
+                          <span>
+                            {prog.category === 'hajj'
+                              ? lang === 'ar'
+                                ? 'الحج'
+                                : 'Hajj'
+                              : lang === 'ar'
+                                ? 'العمرة'
+                                : 'Umrah'}
+                          </span>
+                          {prog.durationAr && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{lang === 'ar' ? prog.durationAr : prog.durationEn}</span>
+                            </>
+                          )}
+                        </div>
+                        <h3 className="font-display text-xl font-bold text-white mb-2.5">
+                          {lang === 'ar' ? prog.titleAr : prog.titleEn}
+                        </h3>
+                        <p className="text-sm text-neutral-300 leading-relaxed mb-5">
+                          {lang === 'ar' ? prog.descriptionAr : prog.descriptionEn}
+                        </p>
                       </div>
-                      <h3 className="font-display text-xl font-bold text-white mb-2.5">
-                        {lang === 'ar' ? prog.titleAr : prog.titleEn}
-                      </h3>
-                      <p className="text-sm text-neutral-300 leading-relaxed mb-5">
-                        {lang === 'ar' ? prog.descriptionAr : prog.descriptionEn}
-                      </p>
-                    </div>
 
-                    <div className="pt-4 border-t border-white/10 space-y-4">
-                      <div className="text-sm font-semibold text-[#EDD5A4]">
-                        {priceLabel ? priceLabel : t.offers.priceUponRequest}
+                      <div className="pt-4 border-t border-white/10 space-y-4">
+                        <div className="text-sm font-semibold text-[#EDD5A4]">
+                          {priceLabel ? priceLabel : t.offers.priceUponRequest}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onBookWithPrefill({
+                              serviceType: prog.category,
+                              destination:
+                                lang === 'ar' ? 'مكة المكرمة والمدينة المنورة' : 'Makkah & Madinah',
+                              relatedItemTitle: lang === 'ar' ? prog.titleAr : prog.titleEn,
+                            })
+                          }
+                          className="w-full py-3 bg-[#050505] border border-[#C9982D] hover:bg-[#C9982D] text-[#EDD5A4] hover:text-[#050505] text-sm font-bold rounded-xl transition-all duration-300 active:scale-[0.98]"
+                        >
+                          {t.hajjUmrah.requestProgram}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onBookWithPrefill({
-                            serviceType: prog.category,
-                            destination:
-                              lang === 'ar' ? 'مكة المكرمة والمدينة المنورة' : 'Makkah & Madinah',
-                            relatedItemTitle: lang === 'ar' ? prog.titleAr : prog.titleEn,
-                          })
-                        }
-                        className="w-full py-3 bg-[#050505] border border-[#C9982D] hover:bg-[#C9982D] text-[#EDD5A4] hover:text-[#050505] text-sm font-bold rounded-xl transition-all duration-300 active:scale-[0.98]"
-                      >
-                        {t.hajjUmrah.requestProgram}
-                      </button>
-                    </div>
-                  </article>
-                </StaggerItem>
-              );
-            })}
-          </StaggerGrid>
+                    </article>
+                  </StaggerItem>
+                );
+              })}
+            </StaggerGrid>
+          )}
         </div>
       </section>
 
       {/* 4. WHY AL MASAR? — 5 APPROVED PILLARS (ZERO INVENTED METRICS OR STATS) */}
-      <section className="bg-[#FAF8F3] border-b border-neutral-200 py-16 sm:py-20">
+      <section className="relative bg-[#FAF8F3] border-b border-neutral-200 py-16 sm:py-20">
+        <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[#C9982D]/35 to-transparent absolute top-0 inset-x-0" aria-hidden="true" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
             <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-28">
@@ -1080,58 +1084,77 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            {destinations.slice(0, 4).map((dest, idx) => {
-              const spanClass = idx === 0 || idx === 3 ? 'md:col-span-7' : 'md:col-span-5';
-              return (
-                <FadeUpSection key={dest.id} delay={idx * 0.08} className={spanClass}>
-                  <article className="group relative rounded-2xl overflow-hidden h-[340px] sm:h-[380px] bg-[#050505] border border-neutral-200/80 hover:border-[#C9982D]/70 transition-colors">
-                    <SmartImage
-                      src={dest.imageUrl}
-                      alt={lang === 'ar' ? dest.nameAr : dest.nameEn}
-                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#050505]/95 via-[#050505]/35 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8 text-white space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs text-[#E0B85A]">
-                        <MapPin className="w-3.5 h-3.5 shrink-0" />
-                        <span>{lang === 'ar' ? dest.countryAr : dest.countryEn}</span>
+          {destinations.length === 0 ? (
+            <div className="bg-white border border-neutral-200 rounded-2xl p-10 text-center space-y-4">
+              <p className="text-sm text-neutral-600">
+                {lang === 'ar'
+                  ? 'ستُضاف الوجهات والمحطات المعتمدة قريباً. يمكنك التخطيط لوجهتك مباشرة عبر تقديم طلب خدمة مخصص.'
+                  : 'Approved destinations & hubs will be published soon. You can plan your destination directly via a tailored service request.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('/booking')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#050505] border border-[#C9982D]/80 text-[#EDD5A4] hover:text-white text-xs font-bold rounded-xl transition-colors"
+              >
+                <span>{t.common.planTrip}</span>
+                <ArrowDir className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+              {destinations.slice(0, 4).map((dest, idx) => {
+                const spanClass = idx === 0 || idx === 3 ? 'md:col-span-7' : 'md:col-span-5';
+                return (
+                  <FadeUpSection key={dest.id} delay={idx * 0.08} className={spanClass}>
+                    <article className="group relative rounded-2xl overflow-hidden h-[340px] sm:h-[380px] bg-[#050505] border border-neutral-200/80 hover:border-[#C9982D]/70 transition-colors">
+                      <SmartImage
+                        src={dest.imageUrl}
+                        alt={lang === 'ar' ? dest.nameAr : dest.nameEn}
+                        className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#050505]/95 via-[#050505]/35 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8 text-white space-y-2.5">
+                        <div className="flex items-center gap-2 text-xs text-[#E0B85A]">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span>{lang === 'ar' ? dest.countryAr : dest.countryEn}</span>
+                        </div>
+                        <h3 className="font-display text-2xl sm:text-3xl font-bold">
+                          {lang === 'ar' ? dest.nameAr : dest.nameEn}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-neutral-200 line-clamp-2 max-w-xl leading-relaxed">
+                          {lang === 'ar' ? dest.descriptionAr : dest.descriptionEn}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onBookWithPrefill({
+                              serviceType:
+                                dest.id === 'dest-makkah' || dest.id === 'dest-madinah'
+                                  ? 'umrah'
+                                  : dest.id === 'dest-egypt-jordan'
+                                    ? 'security_approval'
+                                    : 'flight',
+                              destination: lang === 'ar' ? dest.nameAr : dest.nameEn,
+                            })
+                          }
+                          className="pt-1 inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#EDD5A4] hover:text-white transition-colors"
+                        >
+                          <span>{t.common.planTrip}</span>
+                          <ArrowDir className="w-4 h-4 transition-transform group-hover:translate-x-[-4px] rtl:group-hover:translate-x-[-4px] ltr:group-hover:translate-x-[4px]" />
+                        </button>
                       </div>
-                      <h3 className="font-display text-2xl sm:text-3xl font-bold">
-                        {lang === 'ar' ? dest.nameAr : dest.nameEn}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-neutral-200 line-clamp-2 max-w-xl leading-relaxed">
-                        {lang === 'ar' ? dest.descriptionAr : dest.descriptionEn}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onBookWithPrefill({
-                            serviceType:
-                              dest.id === 'dest-makkah' || dest.id === 'dest-madinah'
-                                ? 'umrah'
-                                : dest.id === 'dest-egypt-jordan'
-                                  ? 'security_approval'
-                                  : 'flight',
-                            destination: lang === 'ar' ? dest.nameAr : dest.nameEn,
-                          })
-                        }
-                        className="pt-1 inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#EDD5A4] hover:text-white transition-colors"
-                      >
-                        <span>{t.common.planTrip}</span>
-                        <ArrowDir className="w-4 h-4 transition-transform group-hover:translate-x-[-4px] rtl:group-hover:translate-x-[-4px] ltr:group-hover:translate-x-[4px]" />
-                      </button>
-                    </div>
-                  </article>
-                </FadeUpSection>
-              );
-            })}
-          </div>
+                    </article>
+                  </FadeUpSection>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 6. TRAVEL OFFERS SECTION */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+      {/* 6. FEATURED OFFERS SECTION (MAX 3 DIVERSE OFFERS + VIEW ALL OFFERS CTA) */}
+      <section className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+        <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[#C9982D]/30 to-transparent absolute top-0 inset-x-0" aria-hidden="true" />
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
           <div className="max-w-2xl space-y-2.5">
             <SplitWordReveal
@@ -1144,93 +1167,42 @@ export const HomePage: React.FC<HomePageProps> = ({
             </BlurFadeText>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-100 rounded-xl self-start border border-neutral-200/70">
-            {(
-              [
-                { key: 'all', label: t.offers.all },
-                { key: 'travel', label: t.offers.travel },
-                { key: 'package', label: t.offers.package },
-                { key: 'seasonal', label: t.offers.seasonal },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setOfferFilter(tab.key)}
-                className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  offerFilter === tab.key
-                    ? 'bg-[#050505] text-[#EDD5A4] shadow-sm'
-                    : 'text-neutral-600 hover:text-[#050505]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <MagneticButton
+            onClick={() => onNavigate('/offers')}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#050505] border border-[#C9982D]/85 hover:bg-[#141414] hover:border-[#E0B85A] text-[#EDD5A4] hover:text-white text-xs sm:text-sm font-bold rounded-xl transition-all self-start whitespace-nowrap shrink-0"
+          >
+            <span>{t.offers.viewAllOffers}</span>
+            <ArrowDir className="w-4 h-4" />
+          </MagneticButton>
         </div>
 
-        <StaggerGrid className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {filteredOffers.map((offer) => {
-            const priceLabel = lang === 'ar' ? offer.priceLabelAr : offer.priceLabelEn;
-            return (
+        {featuredOffers.length === 0 ? (
+          <div className="bg-white border border-neutral-200 rounded-2xl p-10 text-center space-y-4">
+            <p className="text-sm text-neutral-600">{t.offers.emptyCategory}</p>
+            <button
+              type="button"
+              onClick={() => onNavigate('/offers')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#050505] border border-[#C9982D]/80 text-[#EDD5A4] text-xs font-bold rounded-xl"
+            >
+              <span>{t.offers.viewAllOffers}</span>
+              <ArrowDir className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {featuredOffers.map((offer) => (
               <StaggerItem key={offer.id}>
-                <article className="group h-full bg-white border border-neutral-200 hover:border-[#C9982D] rounded-2xl overflow-hidden flex flex-col transition-all duration-300 hover:shadow-[0_18px_40px_-18px_rgba(0,0,0,0.18)]">
-                  <div className="aspect-[4/3] bg-neutral-100 overflow-hidden">
-                    <SmartImage
-                      src={offer.imageUrl}
-                      alt={lang === 'ar' ? offer.titleAr : offer.titleEn}
-                      fallbackTitle={lang === 'ar' ? offer.titleAr : offer.titleEn}
-                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-5 flex-1 flex flex-col">
-                    <div className="flex items-center gap-2 text-xs text-neutral-500 mb-2">
-                      <span>{lang === 'ar' ? offer.destinationAr : offer.destinationEn}</span>
-                    </div>
-                    <h3 className="font-display text-lg font-bold text-[#050505] mb-2">
-                      {lang === 'ar' ? offer.titleAr : offer.titleEn}
-                    </h3>
-                    <p className="text-sm text-neutral-600 leading-relaxed flex-1 mb-4">
-                      {lang === 'ar' ? offer.descriptionAr : offer.descriptionEn}
-                    </p>
-                    <p className="text-xs font-bold text-[#A37C28] mb-4">
-                      {priceLabel ? priceLabel : t.offers.priceUponRequest}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onBookWithPrefill({
-                            serviceType:
-                              offer.id === 'offer-international-bus'
-                                ? 'transport'
-                                : offer.id === 'offer-umrah-sanctuary'
-                                  ? 'umrah'
-                                  : 'flight',
-                            destination: lang === 'ar' ? offer.destinationAr : offer.destinationEn,
-                            relatedItemTitle: lang === 'ar' ? offer.titleAr : offer.titleEn,
-                          })
-                        }
-                        className="flex-1 py-2.5 px-3 bg-[#050505] border border-[#C9982D]/80 hover:bg-[#141414] hover:border-[#E0B85A] text-[#EDD5A4] hover:text-white text-xs font-bold rounded-lg transition-all active:scale-[0.98] whitespace-nowrap"
-                      >
-                        {t.offers.requestOffer}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onShareOffer(offer)}
-                        className="p-2.5 border border-neutral-200 hover:border-[#C9982D] hover:bg-neutral-50 text-neutral-700 rounded-lg transition-colors"
-                        aria-label={t.offers.shareOffer}
-                        title={t.offers.shareOffer}
-                      >
-                        <Share2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </article>
+                <OfferCard
+                  lang={lang}
+                  offer={offer}
+                  onBookWithPrefill={onBookWithPrefill}
+                  onShareOffer={onShareOffer}
+                  compact
+                />
               </StaggerItem>
-            );
-          })}
-        </StaggerGrid>
+            ))}
+          </StaggerGrid>
+        )}
       </section>
 
       {/* 7. ABOUT EDITORIAL SPLIT */}

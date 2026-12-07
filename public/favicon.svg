@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AL MASAR">
+  <rect width="64" height="64" rx="14" fill="#050505"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#C9982D" stroke-opacity="0.35" stroke-width="1.5"/>
+  <!-- Upper architectural chevron in crisp white on dark obsidian crest -->
+  <path d="M16 14 L32 28 L48 14 L48 21.5 L32 35.5 L16 21.5 Z" fill="#FAFAFA"/>
+  <!-- Signature Gold M monogram echoing the official Al Masar mark -->
+  <path d="M16 50 V26 L32 40 L48 26 V50 H41.5 V37.5 L32 45.8 L22.5 37.5 V50 Z" fill="#C9982D"/>
+</svg>

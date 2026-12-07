@@ -20,6 +20,8 @@ export type ServiceCategoryKey =
 export type BookingStatus =
   | 'new'
   | 'reviewing'
+  | 'contacted'
+  | 'confirmed'
   | 'in_progress'
   | 'awaiting_info'
   | 'completed'
@@ -129,7 +131,20 @@ export interface HajjUmrahProgram {
   updatedAt?: unknown;
 }
 
-export type OfferCategory = 'travel' | 'hotel' | 'package' | 'seasonal';
+export type ServiceOfferCategory =
+  | 'hajj'
+  | 'umrah'
+  | 'family_visit'
+  | 'work_visa'
+  | 'flight'
+  | 'transport';
+
+export type OfferCategory =
+  | ServiceOfferCategory
+  | 'travel'
+  | 'hotel'
+  | 'package'
+  | 'seasonal';
 
 export interface TravelOffer {
   id: string;
@@ -146,6 +161,10 @@ export interface TravelOffer {
   durationEn?: string;
   priceLabelAr?: string;
   priceLabelEn?: string;
+  previousPriceAr?: string;
+  previousPriceEn?: string;
+  validFrom?: string;
+  validUntil?: string;
   imageUrl?: string;
   isActive: boolean;
   sortOrder: number;
@@ -263,3 +282,87 @@ export interface BookingPrefill {
   travelDate?: string;
   adultsCount?: number;
 }
+
+export type TtsVoiceName =
+  | 'Zephyr'
+  | 'Puck'
+  | 'Charon'
+  | 'Kore'
+  | 'Fenrir'
+  | 'Aoede'
+  | 'Leda'
+  | 'Orus';
+
+export interface AiAssistantSettings {
+  enabled: boolean;
+  assistantNameAr: string;
+  assistantNameEn: string;
+  taglineAr: string;
+  taglineEn: string;
+  welcomeMessageAr: string;
+  welcomeMessageEn: string;
+  personaAr: string;
+  personaEn: string;
+  approvedNotesAr: string;
+  approvedNotesEn: string;
+  allowedCategories: ServiceCategoryKey[];
+  voiceEnabled: boolean;
+  ttsEnabled: boolean;
+  ttsVoice: TtsVoiceName;
+  autoSpeakResponses: boolean;
+  maxTurnsPerSession: number;
+  updatedAt?: unknown;
+}
+
+export type AiLogEventType =
+  | 'conversation_started'
+  | 'inquiry_answered'
+  | 'off_topic_blocked'
+  | 'injection_blocked'
+  | 'voice_used'
+  | 'booking_submitted'
+  | 'technical_error';
+
+export interface AiAssistantLog {
+  id?: string;
+  eventType: AiLogEventType;
+  severity: 'info' | 'warning' | 'critical';
+  summaryAr: string;
+  summaryEn: string;
+  errorCode?: string;
+  createdAt?: unknown;
+}
+
+export interface AiVerifiedCard {
+  kind: 'offer' | 'service' | 'program';
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  imageUrl?: string;
+  priceLabelAr?: string;
+  priceLabelEn?: string;
+  validFrom?: string;
+  validUntil?: string;
+  categoryLabelAr?: string;
+  categoryLabelEn?: string;
+  detailPath: string;
+  bookingPrefill: BookingPrefill;
+}
+
+export interface AiBookingDraft {
+  serviceType?: ServiceBookingType;
+  originCountry?: string;
+  destination?: string;
+  travelDate?: string;
+  adultsCount?: number;
+  childrenCount?: number;
+  fullName?: string;
+  countryCode?: string;
+  phone?: string;
+  details?: string;
+  relatedItemTitle?: string;
+  readyToConfirm?: boolean;
+}
+

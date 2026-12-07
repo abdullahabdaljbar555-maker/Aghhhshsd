@@ -185,6 +185,10 @@ export const PrivacyPage: React.FC<{ lang: Language }> = ({ lang }) => {
               <p>
                 يمكنك التواصل معنا في أي وقت عبر صفحة «تواصل معنا» لطلب تحديث بياناتك أو حذف سجل استفسارك.
               </p>
+              <h2 className="font-display text-lg font-bold text-[#050505]">4. خصوصية مساعد المسار الذكي والمحادثات الصوتية</h2>
+              <p>
+                يعتمد «مساعد المسار الذكي» حصراً على بيانات الخدمات والعروض العامة المنشورة في الموقع، ولا يملك أي صلاحية للاطلاع على حجوزات العملاء الآخرين أو بيانات الإدارة. عند استخدام الميكروفون أو الاستماع الصوتي (حسب اختيارك الصريح)، يُعالج الصوت آنياً لتحويله إلى نص أو نطق دون تخزين أي تسجيلات صوتية أو استخدامها في تدريب نماذج خارجية، كما لا يتم حفظ أي طلب حجز عبر المساعد إلا بعد مراجعتك للملخص والضغط على زر التأكيد والإرسال.
+              </p>
             </>
           ) : (
             <>
@@ -202,6 +206,10 @@ export const PrivacyPage: React.FC<{ lang: Language }> = ({ lang }) => {
               <h2 className="font-display text-lg font-bold text-[#050505]">3. Data Updates &amp; Deletion</h2>
               <p>
                 You may contact us at any time via our Contact page to update or remove your inquiry details.
+              </p>
+              <h2 className="font-display text-lg font-bold text-[#050505]">4. Al Masar Smart Assistant &amp; Voice Privacy</h2>
+              <p>
+                Our Smart Assistant operates strictly on published public service and offer catalog records and has zero access to other travelers’ bookings or private administrative records. When you explicitly tap the microphone or audio-playback control, voice audio is processed transiently without saving raw recordings or training external models. Booking requests prepared inside chat are submitted only after you explicitly review the summary and click confirm.
               </p>
             </>
           )}

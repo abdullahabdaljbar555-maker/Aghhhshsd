@@ -40,6 +40,16 @@ service cloud.firestore {
         (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
     }
 
+    // Strict protocol validation for stored media URLs and external links
+    function isSafeMediaUrl(val) {
+      return val is string && val.size() <= 500 &&
+        (val == '' || val.matches('^(/assets/|/src/assets/|media://|https?://).*'));
+    }
+    function isSafeWebUrl(val) {
+      return val is string && val.size() <= 250 &&
+        (val == '' || val.matches('^https?://.*'));
+    }
+
     // BookingRequest validator
     function isValidBookingData(data) {
       return data.keys().hasAll([
@@ -70,7 +80,7 @@ service cloud.firestore {
         (!('relatedItemTitle' in data) || (data.relatedItemTitle is string && data.relatedItemTitle.size() <= 180)) &&
         (!('statusReason' in data) || (data.statusReason is string && data.statusReason.size() <= 500)) &&
         (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 1000)) &&
-        data.status in ['new', 'reviewing', 'in_progress', 'awaiting_info', 'completed', 'rejected', 'cancelled'] &&
+        data.status in ['new', 'reviewing', 'contacted', 'confirmed', 'in_progress', 'awaiting_info', 'completed', 'rejected', 'cancelled'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -87,7 +97,7 @@ service cloud.firestore {
         data.referenceCode.matches('^[A-Z0-9\\-]+$') &&
         data.serviceType in ['flight', 'hajj', 'umrah', 'hotel', 'transport', 'consultation', 'package', 'visa', 'security_approval'] &&
         data.destinationLabel is string && data.destinationLabel.size() >= 2 && data.destinationLabel.size() <= 120 &&
-        data.status in ['new', 'reviewing', 'in_progress', 'awaiting_info', 'completed', 'rejected', 'cancelled'] &&
+        data.status in ['new', 'reviewing', 'contacted', 'confirmed', 'in_progress', 'awaiting_info', 'completed', 'rejected', 'cancelled'] &&
         (!('statusReason' in data) || (data.statusReason is string && data.statusReason.size() <= 500)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -156,7 +166,7 @@ service cloud.firestore {
         data.shortDescEn is string && data.shortDescEn.size() >= 5 && data.shortDescEn.size() <= 350 &&
         data.fullDescAr is string && data.fullDescAr.size() >= 10 && data.fullDescAr.size() <= 3000 &&
         data.fullDescEn is string && data.fullDescEn.size() >= 10 && data.fullDescEn.size() <= 3000 &&
-        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        (!('imageUrl' in data) || isSafeMediaUrl(data.imageUrl)) &&
         data.bookingType in ['flight', 'hajj', 'umrah', 'hotel', 'transport', 'consultation', 'package', 'visa', 'security_approval'] &&
         (!('category' in data) || data.category in ['hajj-umrah-visas', 'flight-tickets', 'international-transport', 'special-approvals']) &&
         (!('featuresAr' in data) || isValidStringList(data.featuresAr, 12, 200)) &&
@@ -196,7 +206,7 @@ service cloud.firestore {
         (!('priceLabelEn' in data) || (data.priceLabelEn is string && data.priceLabelEn.size() <= 80)) &&
         (!('featuresAr' in data) || isValidStringList(data.featuresAr, 12, 200)) &&
         (!('featuresEn' in data) || isValidStringList(data.featuresEn, 12, 200)) &&
-        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        (!('imageUrl' in data) || isSafeMediaUrl(data.imageUrl)) &&
         data.isActive is bool &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         data.updatedAt is timestamp;
@@ -212,9 +222,13 @@ service cloud.firestore {
           'category', 'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
           'detailsAr', 'detailsEn', 'destinationAr', 'destinationEn',
           'durationAr', 'durationEn', 'priceLabelAr', 'priceLabelEn',
+          'previousPriceAr', 'previousPriceEn', 'validFrom', 'validUntil',
           'imageUrl', 'isActive', 'sortOrder', 'updatedAt'
         ]) &&
-        data.category in ['travel', 'hotel', 'package', 'seasonal'] &&
+        data.category in [
+          'hajj', 'umrah', 'family_visit', 'work_visa', 'flight', 'transport',
+          'travel', 'hotel', 'package', 'seasonal'
+        ] &&
         data.titleAr is string && data.titleAr.size() >= 2 && data.titleAr.size() <= 140 &&
         data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 140 &&
         data.descriptionAr is string && data.descriptionAr.size() >= 5 && data.descriptionAr.size() <= 500 &&
@@ -227,10 +241,25 @@ service cloud.firestore {
         (!('durationEn' in data) || (data.durationEn is string && data.durationEn.size() <= 80)) &&
         (!('priceLabelAr' in data) || (data.priceLabelAr is string && data.priceLabelAr.size() <= 80)) &&
         (!('priceLabelEn' in data) || (data.priceLabelEn is string && data.priceLabelEn.size() <= 80)) &&
-        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        (!('previousPriceAr' in data) || (data.previousPriceAr is string && data.previousPriceAr.size() <= 80)) &&
+        (!('previousPriceEn' in data) || (data.previousPriceEn is string && data.previousPriceEn.size() <= 80)) &&
+        (!('validFrom' in data) || (data.validFrom is string && data.validFrom.size() <= 20 && (data.validFrom == '' || data.validFrom.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+        (!('validUntil' in data) || (data.validUntil is string && data.validUntil.size() <= 20 && (data.validUntil == '' || data.validUntil.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+        (!('imageUrl' in data) || isSafeMediaUrl(data.imageUrl)) &&
         data.isActive is bool &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         data.updatedAt is timestamp;
+    }
+
+    // MediaAsset validator (strictly bounded base64 raster image uploaded by verified admins)
+    function isValidMediaAssetData(data) {
+      return data.keys().hasAll(['dataUrl', 'mimeType', 'createdAt']) &&
+        data.keys().hasOnly(['dataUrl', 'mimeType', 'fileName', 'createdAt']) &&
+        data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 350000 &&
+        data.dataUrl.matches('^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$') &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+        (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 140)) &&
+        data.createdAt is timestamp;
     }
 
     // Destination validator
@@ -252,7 +281,7 @@ service cloud.firestore {
         data.descriptionEn is string && data.descriptionEn.size() >= 5 && data.descriptionEn.size() <= 600 &&
         (!('bestSeasonAr' in data) || (data.bestSeasonAr is string && data.bestSeasonAr.size() <= 80)) &&
         (!('bestSeasonEn' in data) || (data.bestSeasonEn is string && data.bestSeasonEn.size() <= 80)) &&
-        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        (!('imageUrl' in data) || isSafeMediaUrl(data.imageUrl)) &&
         data.isActive is bool &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         data.updatedAt is timestamp;
@@ -266,7 +295,7 @@ service cloud.firestore {
         data.titleAr is string && data.titleAr.size() >= 2 && data.titleAr.size() <= 120 &&
         data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 120 &&
         (!('category' in data) || (data.category is string && data.category.size() <= 40)) &&
-        data.imageUrl is string && data.imageUrl.size() >= 4 && data.imageUrl.size() <= 500 &&
+        isSafeMediaUrl(data.imageUrl) && data.imageUrl.size() >= 4 &&
         (!('altAr' in data) || (data.altAr is string && data.altAr.size() <= 200)) &&
         (!('altEn' in data) || (data.altEn is string && data.altEn.size() <= 200)) &&
         data.updatedAt is timestamp;
@@ -294,7 +323,7 @@ service cloud.firestore {
         data.heroTitleEn is string && data.heroTitleEn.size() >= 2 && data.heroTitleEn.size() <= 180 &&
         data.heroSubtitleAr is string && data.heroSubtitleAr.size() >= 2 && data.heroSubtitleAr.size() <= 400 &&
         data.heroSubtitleEn is string && data.heroSubtitleEn.size() >= 2 && data.heroSubtitleEn.size() <= 400 &&
-        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 500)) &&
+        (!('heroImageUrl' in data) || isSafeMediaUrl(data.heroImageUrl)) &&
         (!('aboutTextAr' in data) || (data.aboutTextAr is string && data.aboutTextAr.size() <= 1500)) &&
         (!('aboutTextEn' in data) || (data.aboutTextEn is string && data.aboutTextEn.size() <= 1500)) &&
         (!('visionAr' in data) || (data.visionAr is string && data.visionAr.size() <= 500)) &&
@@ -314,10 +343,10 @@ service cloud.firestore {
         (!('addressEn' in data) || (data.addressEn is string && data.addressEn.size() <= 250)) &&
         (!('workingHoursAr' in data) || (data.workingHoursAr is string && data.workingHoursAr.size() <= 160)) &&
         (!('workingHoursEn' in data) || (data.workingHoursEn is string && data.workingHoursEn.size() <= 160)) &&
-        (!('socialInstagram' in data) || (data.socialInstagram is string && data.socialInstagram.size() <= 250)) &&
-        (!('socialX' in data) || (data.socialX is string && data.socialX.size() <= 250)) &&
-        (!('socialFacebook' in data) || (data.socialFacebook is string && data.socialFacebook.size() <= 250)) &&
-        (!('socialSnapchat' in data) || (data.socialSnapchat is string && data.socialSnapchat.size() <= 250)) &&
+        (!('socialInstagram' in data) || isSafeWebUrl(data.socialInstagram)) &&
+        (!('socialX' in data) || isSafeWebUrl(data.socialX)) &&
+        (!('socialFacebook' in data) || isSafeWebUrl(data.socialFacebook)) &&
+        (!('socialSnapchat' in data) || isSafeWebUrl(data.socialSnapchat)) &&
         (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 64)) &&
         (!('clockFormat' in data) || data.clockFormat in ['12h', '24h']) &&
         data.updatedAt is timestamp;
@@ -331,6 +360,55 @@ service cloud.firestore {
         (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
         data.role in ['super_admin', 'admin'] &&
         data.addedAt is timestamp;
+    }
+
+    // AiAssistantSettings validator
+    function isValidAiAssistantSettingsData(data) {
+      return data.keys().hasAll([
+          'enabled', 'assistantNameAr', 'assistantNameEn',
+          'welcomeMessageAr', 'welcomeMessageEn',
+          'voiceEnabled', 'ttsEnabled', 'ttsVoice', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'enabled', 'assistantNameAr', 'assistantNameEn', 'taglineAr', 'taglineEn',
+          'welcomeMessageAr', 'welcomeMessageEn', 'personaAr', 'personaEn',
+          'approvedNotesAr', 'approvedNotesEn', 'allowedCategories',
+          'voiceEnabled', 'ttsEnabled', 'ttsVoice', 'autoSpeakResponses',
+          'maxTurnsPerSession', 'updatedAt'
+        ]) &&
+        data.enabled is bool &&
+        data.assistantNameAr is string && data.assistantNameAr.size() >= 2 && data.assistantNameAr.size() <= 100 &&
+        data.assistantNameEn is string && data.assistantNameEn.size() >= 2 && data.assistantNameEn.size() <= 100 &&
+        (!('taglineAr' in data) || (data.taglineAr is string && data.taglineAr.size() <= 160)) &&
+        (!('taglineEn' in data) || (data.taglineEn is string && data.taglineEn.size() <= 160)) &&
+        data.welcomeMessageAr is string && data.welcomeMessageAr.size() >= 5 && data.welcomeMessageAr.size() <= 600 &&
+        data.welcomeMessageEn is string && data.welcomeMessageEn.size() >= 5 && data.welcomeMessageEn.size() <= 600 &&
+        (!('personaAr' in data) || (data.personaAr is string && data.personaAr.size() <= 1000)) &&
+        (!('personaEn' in data) || (data.personaEn is string && data.personaEn.size() <= 1000)) &&
+        (!('approvedNotesAr' in data) || (data.approvedNotesAr is string && data.approvedNotesAr.size() <= 2500)) &&
+        (!('approvedNotesEn' in data) || (data.approvedNotesEn is string && data.approvedNotesEn.size() <= 2500)) &&
+        (!('allowedCategories' in data) || isValidStringList(data.allowedCategories, 8, 40)) &&
+        data.voiceEnabled is bool &&
+        data.ttsEnabled is bool &&
+        data.ttsVoice in ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus'] &&
+        (!('autoSpeakResponses' in data) || data.autoSpeakResponses is bool) &&
+        (!('maxTurnsPerSession' in data) || (data.maxTurnsPerSession is number && data.maxTurnsPerSession >= 5 && data.maxTurnsPerSession <= 60)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Privacy-safe AiAssistantLog validator (no PII allowed)
+    function isValidAiAssistantLogData(data) {
+      return data.keys().hasAll(['eventType', 'severity', 'summaryAr', 'summaryEn', 'createdAt']) &&
+        data.keys().hasOnly(['eventType', 'severity', 'summaryAr', 'summaryEn', 'errorCode', 'createdAt']) &&
+        data.eventType in [
+          'conversation_started', 'inquiry_answered', 'off_topic_blocked',
+          'injection_blocked', 'voice_used', 'booking_submitted', 'technical_error'
+        ] &&
+        data.severity in ['info', 'warning', 'critical'] &&
+        data.summaryAr is string && data.summaryAr.size() >= 2 && data.summaryAr.size() <= 300 &&
+        data.summaryEn is string && data.summaryEn.size() >= 2 && data.summaryEn.size() <= 300 &&
+        (!('errorCode' in data) || (data.errorCode is string && data.errorCode.size() <= 80)) &&
+        data.createdAt is timestamp;
     }
 
     // Connectivity health-check doc
@@ -446,13 +524,22 @@ service cloud.firestore {
       allow delete: if isValidId(programId) && isAdmin();
     }
 
-    // Public Catalog: Travel & Seasonal Offers
+    // Public Catalog: Service-Categorized Offers
     match /offers/{offerId} {
       allow get: if isValidId(offerId) && (existing().isActive == true || isAdmin());
       allow list: if resource.data.isActive == true || isAdmin();
       allow create: if isValidId(offerId) && isAdmin() && isValidOfferData(incoming()) && incoming().updatedAt == request.time;
       allow update: if isValidId(offerId) && isAdmin() && isValidOfferData(incoming()) && incoming().updatedAt == request.time;
       allow delete: if isValidId(offerId) && isAdmin();
+    }
+
+    // Uploaded Media Assets (get by exact assetId; list restricted to admins)
+    match /media_assets/{assetId} {
+      allow get: if isValidId(assetId);
+      allow list: if isAdmin();
+      allow create: if isValidId(assetId) && isAdmin() && isValidMediaAssetData(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(assetId) && isAdmin() && isValidMediaAssetData(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isValidId(assetId) && isAdmin();
     }
 
     // Public Catalog: Destinations
@@ -489,6 +576,24 @@ service cloud.firestore {
       allow create: if isValidId(adminUid) && isAdmin() && isValidAdminUserData(incoming()) && incoming().addedAt == request.time;
       allow update: if isValidId(adminUid) && isAdmin() && isValidAdminUserData(incoming()) && incoming().addedAt == existing().addedAt;
       allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // AI Assistant Settings (Public get of 'default'; Admin full control)
+    match /ai_assistant_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && isAdmin() && isValidAiAssistantSettingsData(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidAiAssistantSettingsData(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // AI Assistant Telemetry Logs (Zero PII; create-only from site, Admin read/delete)
+    match /ai_assistant_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isValidAiAssistantLogData(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
     }
   }
 }

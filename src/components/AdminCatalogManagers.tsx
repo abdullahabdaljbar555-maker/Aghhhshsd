@@ -1,6 +1,15 @@
-import React, { useState } from 'react';
-import { Plus, Save, Trash2 } from 'lucide-react';
-import { GENERATED_IMAGES, SERVICE_CATEGORIES, SERVICE_TYPE_LABELS, TIMEZONE_OPTIONS } from '../data/defaults';
+import React, { useRef, useState } from 'react';
+import { Loader2, PauseCircle, PlayCircle, Plus, Save, Trash2, Upload } from 'lucide-react';
+import {
+  GENERATED_IMAGES,
+  OFFER_CATEGORIES_META,
+  OFFER_CATEGORY_LABEL_MAP,
+  SERVICE_CATEGORIES,
+  SERVICE_TYPE_LABELS,
+  TIMEZONE_OPTIONS,
+  inferOfferServiceCategory,
+  isOfferCurrentlyValid,
+} from '../data/defaults';
 import { auth } from '../firebase';
 import {
   adminAddAdmin,
@@ -16,8 +25,10 @@ import {
   adminSaveService,
   adminSaveSiteImage,
   adminSaveSiteSettings,
+  adminUploadMediaAsset,
   logSecurityEvent,
 } from '../services/firestoreService';
+import { SmartImage } from './SmartImage';
 
 function logAdminMutation(
   summaryAr: string,
@@ -39,9 +50,9 @@ import type {
   Destination,
   HajjUmrahProgram,
   Language,
-  OfferCategory,
   ServiceBookingType,
   ServiceCategoryKey,
+  ServiceOfferCategory,
   SiteImage,
   SiteSettings,
   TravelOffer,
@@ -62,27 +73,155 @@ const PRESET_IMAGES = [
   { label: 'النقل الخاص / VIP Transfer', url: GENERATED_IMAGES.vipTransfer },
 ];
 
+async function compressImageFileForFirestore(
+  file: File
+): Promise<{ dataUrl: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp' }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image'));
+      el.src = objectUrl;
+    });
+
+    const encodeAt = (maxDim: number, mime: 'image/webp' | 'image/jpeg', quality: number) => {
+      const ratio = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * ratio));
+      const h = Math.max(1, Math.round(img.height * ratio));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL(mime, quality);
+    };
+
+    const mimeCandidates: ('image/webp' | 'image/jpeg')[] = ['image/webp', 'image/jpeg'];
+    for (const maxDim of [1200, 900, 720]) {
+      for (const mime of mimeCandidates) {
+        for (const q of [0.82, 0.7, 0.56, 0.42]) {
+          const dataUrl = encodeAt(maxDim, mime, q);
+          const actualMime = dataUrl.startsWith('data:image/webp')
+            ? 'image/webp'
+            : 'image/jpeg';
+          if (dataUrl.length <= 340000) {
+            return { dataUrl, mimeType: actualMime };
+          }
+        }
+      }
+    }
+    throw new Error('Image remains too large after compression');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 function ImageUrlInput({
   value,
   onChange,
   label,
+  lang = 'ar',
+  onToast,
 }: {
   value: string;
   onChange: (v: string) => void;
   label: string;
+  lang?: Language;
+  onToast?: (type: 'success' | 'error', text: string) => void;
 }) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      onToast?.(
+        'error',
+        lang === 'ar'
+          ? 'يرجى اختيار صورة بصيغة JPG أو PNG أو WEBP.'
+          : 'Please choose a JPG, PNG, or WEBP image.'
+      );
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const { dataUrl, mimeType } = await compressImageFileForFirestore(file);
+      const mediaUri = await adminUploadMediaAsset(dataUrl, mimeType, file.name);
+      onChange(mediaUri);
+      onToast?.(
+        'success',
+        lang === 'ar' ? 'تم رفع الصورة وضغطها بنجاح.' : 'Image uploaded successfully.'
+      );
+    } catch {
+      onToast?.(
+        'error',
+        lang === 'ar'
+          ? 'تعذر رفع الصورة. تأكد من صلاحية الملف أو اختر صورة أصغر.'
+          : 'Failed to upload image. Please check the file or choose a smaller one.'
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
-    <div className="space-y-1.5">
-      <label className="block text-xs font-medium text-neutral-700">{label}</label>
-      <input
-        type="text"
-        maxLength={500}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="/src/assets/images/..."
-        dir="ltr"
-        className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#C9982D]"
-      />
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="block text-xs font-medium text-neutral-700">{label}</label>
+        <div className="flex items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#050505] border border-[#C9982D]/70 hover:border-[#E0B85A] text-[#EDD5A4] text-[11px] font-bold rounded-lg transition-colors disabled:opacity-60"
+          >
+            {uploading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Upload className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {uploading
+                ? lang === 'ar'
+                  ? 'جاري الرفع...'
+                  : 'Uploading...'
+                : lang === 'ar'
+                  ? 'رفع صورة من الجهاز'
+                  : 'Upload from Device'}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        {value && (
+          <div className="w-16 h-12 rounded-lg overflow-hidden border border-neutral-200 bg-neutral-100 shrink-0">
+            <SmartImage src={value} alt={label} className="w-full h-full object-cover" />
+          </div>
+        )}
+        <input
+          type="text"
+          maxLength={500}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="/src/assets/images/... or media://..."
+          dir="ltr"
+          className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#C9982D]"
+        />
+      </div>
+
       <div className="flex flex-wrap gap-1.5">
         {PRESET_IMAGES.map((img) => (
           <button
@@ -405,11 +544,13 @@ export const OffersManager: React.FC<{
 }> = ({ lang, offers, onRefresh, onToast }) => {
   const [editing, setEditing] = useState<TravelOffer | null>(null);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ServiceOfferCategory>('all');
 
   const startNew = () => {
     setEditing({
       id: `offer-${Date.now()}`,
-      category: 'travel',
+      category: categoryFilter === 'all' ? 'umrah' : categoryFilter,
       titleAr: '',
       titleEn: '',
       descriptionAr: '',
@@ -422,7 +563,15 @@ export const OffersManager: React.FC<{
       durationEn: '',
       priceLabelAr: '',
       priceLabelEn: '',
-      imageUrl: GENERATED_IMAGES.destinationBosphorus,
+      previousPriceAr: '',
+      previousPriceEn: '',
+      validFrom: '',
+      validUntil: '',
+      imageUrl:
+        categoryFilter === 'all'
+          ? GENERATED_IMAGES.heroMakkah
+          : OFFER_CATEGORIES_META.find((c) => c.key === categoryFilter)?.defaultImageUrl ||
+            GENERATED_IMAGES.heroMakkah,
       isActive: true,
       sortOrder: offers.length + 1,
     });
@@ -431,11 +580,25 @@ export const OffersManager: React.FC<{
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    if (
+      editing.validFrom &&
+      editing.validUntil &&
+      editing.validFrom > editing.validUntil
+    ) {
+      onToast(
+        'error',
+        lang === 'ar'
+          ? 'تاريخ انتهاء العرض يجب أن يكون بعد تاريخ البداية.'
+          : 'Offer end date must be on or after the start date.'
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       await adminSaveOffer(editing);
       logAdminMutation(
-        `تحديث أو إضافة عرض سفر: ${editing.titleAr}`,
+        `تحديث أو إضافة عرض: ${editing.titleAr}`,
         `Saved offer: ${editing.titleEn}`,
         `offers/${editing.id}`
       );
@@ -449,43 +612,125 @@ export const OffersManager: React.FC<{
     }
   };
 
+  const handleToggleActive = async (offer: TravelOffer) => {
+    setTogglingId(offer.id);
+    try {
+      await adminSaveOffer({ ...offer, isActive: !offer.isActive });
+      logAdminMutation(
+        `${!offer.isActive ? 'تفعيل' : 'إيقاف'} عرض: ${offer.titleAr}`,
+        `${!offer.isActive ? 'Activated' : 'Paused'} offer: ${offer.titleEn}`,
+        `offers/${offer.id}`
+      );
+      await onRefresh();
+      onToast(
+        'success',
+        !offer.isActive
+          ? lang === 'ar'
+            ? 'تم تفعيل العرض وظهوره في الموقع.'
+            : 'Offer activated.'
+          : lang === 'ar'
+            ? 'تم إيقاف العرض مؤقتاً.'
+            : 'Offer paused.'
+      );
+    } catch {
+      onToast('error', lang === 'ar' ? 'تعذر تحديث حالة العرض.' : 'Failed to update offer status.');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const displayedOffers = offers.filter((o) =>
+    categoryFilter === 'all' ? true : inferOfferServiceCategory(o) === categoryFilter
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="font-display text-xl font-bold text-[#050505]">
-          {lang === 'ar' ? 'إدارة عروض السفر' : 'Manage Travel Offers'}
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold text-[#050505]">
+            {lang === 'ar' ? 'إدارة العروض المصنفة حسب الخدمات' : 'Manage Service Offers'}
+          </h2>
+          <p className="text-xs text-neutral-500 mt-0.5">
+            {lang === 'ar'
+              ? 'إضافة وتعديل العروض، رفع الصور، تحديد الأسعار وتواريخ الصلاحية، وتفعيل أو إيقاف العرض.'
+              : 'Create, edit, upload images, manage genuine pricing & validity dates, and toggle offer visibility.'}
+          </p>
+        </div>
         <button
           type="button"
           onClick={startNew}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#050505] text-white text-xs font-bold rounded-lg"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#050505] border border-[#C9982D]/75 text-[#EDD5A4] text-xs font-bold rounded-xl hover:bg-[#141414]"
         >
           <Plus className="w-4 h-4 text-[#C9982D]" />
-          <span>{lang === 'ar' ? 'إضافة عرض' : 'Add Offer'}</span>
+          <span>{lang === 'ar' ? 'إضافة عرض جديد' : 'Add Offer'}</span>
         </button>
       </div>
 
+      {/* Category Filter Bar */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-neutral-100 rounded-xl border border-neutral-200/80">
+        <button
+          type="button"
+          onClick={() => setCategoryFilter('all')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+            categoryFilter === 'all'
+              ? 'bg-[#050505] text-[#EDD5A4]'
+              : 'text-neutral-600 hover:text-[#050505]'
+          }`}
+        >
+          {lang === 'ar' ? `الكل (${offers.length})` : `All (${offers.length})`}
+        </button>
+        {OFFER_CATEGORIES_META.map((cat) => {
+          const count = offers.filter((o) => inferOfferServiceCategory(o) === cat.key).length;
+          return (
+            <button
+              key={cat.key}
+              type="button"
+              onClick={() => setCategoryFilter(cat.key)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                categoryFilter === cat.key
+                  ? 'bg-[#050505] text-[#EDD5A4]'
+                  : 'text-neutral-600 hover:text-[#050505]'
+              }`}
+            >
+              {lang === 'ar' ? cat.titleAr : cat.titleEn} ({count})
+            </button>
+          );
+        })}
+      </div>
+
       {editing && (
-        <form onSubmit={handleSave} className="bg-white border border-neutral-200 rounded-2xl p-6 space-y-4">
+        <form
+          onSubmit={handleSave}
+          className="bg-white border border-[#C9982D]/35 rounded-2xl p-6 space-y-5 shadow-sm"
+        >
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1">
-                {lang === 'ar' ? 'التصنيف' : 'Category'}
+                {lang === 'ar' ? 'تصنيف الخدمة' : 'Service Category'}
               </label>
               <select
-                value={editing.category}
-                onChange={(e) => setEditing({ ...editing, category: e.target.value as OfferCategory })}
-                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
+                value={inferOfferServiceCategory(editing)}
+                onChange={(e) => {
+                  const nextCat = e.target.value as ServiceOfferCategory;
+                  const meta = OFFER_CATEGORIES_META.find((c) => c.key === nextCat);
+                  setEditing({
+                    ...editing,
+                    category: nextCat,
+                    imageUrl: editing.imageUrl || meta?.defaultImageUrl || '',
+                  });
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#C9982D]"
               >
-                <option value="travel">{lang === 'ar' ? 'عروض السفر' : 'Travel'}</option>
-                <option value="hotel">{lang === 'ar' ? 'عروض الفنادق' : 'Hotel'}</option>
-                <option value="package">{lang === 'ar' ? 'برامج الرحلات' : 'Package'}</option>
-                <option value="seasonal">{lang === 'ar' ? 'عروض موسمية' : 'Seasonal'}</option>
+                {OFFER_CATEGORIES_META.map((cat) => (
+                  <option key={cat.key} value={cat.key}>
+                    {lang === 'ar' ? cat.titleAr : cat.titleEn}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1">
-                {lang === 'ar' ? 'العنوان (عربي)' : 'Title (Arabic)'}
+                {lang === 'ar' ? 'عنوان العرض (عربي)' : 'Offer Title (Arabic)'}
               </label>
               <input
                 type="text"
@@ -497,7 +742,7 @@ export const OffersManager: React.FC<{
             </div>
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1">
-                {lang === 'ar' ? 'العنوان (إنجليزي)' : 'Title (English)'}
+                {lang === 'ar' ? 'عنوان العرض (إنجليزي)' : 'Offer Title (English)'}
               </label>
               <input
                 type="text"
@@ -512,7 +757,7 @@ export const OffersManager: React.FC<{
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1">
-                {lang === 'ar' ? 'الوصف المختصر (عربي)' : 'Summary (Arabic)'}
+                {lang === 'ar' ? 'الوصف المختصر (عربي)' : 'Short Summary (Arabic)'}
               </label>
               <textarea
                 rows={2}
@@ -524,13 +769,35 @@ export const OffersManager: React.FC<{
             </div>
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1">
-                {lang === 'ar' ? 'الوصف المختصر (إنجليزي)' : 'Summary (English)'}
+                {lang === 'ar' ? 'الوصف المختصر (إنجليزي)' : 'Short Summary (English)'}
               </label>
               <textarea
                 rows={2}
                 required
                 value={editing.descriptionEn}
                 onChange={(e) => setEditing({ ...editing, descriptionEn: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'تفاصيل العرض الكاملة (عربي - اختياري)' : 'Full Details (AR - Optional)'}
+              </label>
+              <textarea
+                rows={3}
+                value={editing.detailsAr || ''}
+                onChange={(e) => setEditing({ ...editing, detailsAr: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'تفاصيل العرض الكاملة (إنجليزي - اختياري)' : 'Full Details (EN - Optional)'}
+              </label>
+              <textarea
+                rows={3}
+                value={editing.detailsEn || ''}
+                onChange={(e) => setEditing({ ...editing, detailsEn: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
               />
             </div>
@@ -561,18 +828,45 @@ export const OffersManager: React.FC<{
             </div>
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1">
-                {lang === 'ar' ? 'السعر (عربي - اختياري)' : 'Price (AR)'}
+                {lang === 'ar' ? 'المدة / النطاق (عربي - اختياري)' : 'Duration (AR - Optional)'}
               </label>
               <input
                 type="text"
-                value={editing.priceLabelAr || ''}
-                onChange={(e) => setEditing({ ...editing, priceLabelAr: e.target.value })}
+                value={editing.durationAr || ''}
+                onChange={(e) => setEditing({ ...editing, durationAr: e.target.value })}
+                placeholder={lang === 'ar' ? 'مثال: 7 أيام / ذهاب وعودة' : 'e.g. 7 Days'}
                 className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1">
-                {lang === 'ar' ? 'السعر (إنجليزي - اختياري)' : 'Price (EN)'}
+                {lang === 'ar' ? 'المدة / النطاق (إنجليزي - اختياري)' : 'Duration (EN - Optional)'}
+              </label>
+              <input
+                type="text"
+                value={editing.durationEn || ''}
+                onChange={(e) => setEditing({ ...editing, durationEn: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'السعر الحالي (عربي - اختياري)' : 'Current Price (AR - Optional)'}
+              </label>
+              <input
+                type="text"
+                value={editing.priceLabelAr || ''}
+                onChange={(e) => setEditing({ ...editing, priceLabelAr: e.target.value })}
+                placeholder={lang === 'ar' ? 'فارغ = عند الطلب' : 'Empty = upon request'}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'السعر الحالي (إنجليزي - اختياري)' : 'Current Price (EN - Optional)'}
               </label>
               <input
                 type="text"
@@ -581,93 +875,272 @@ export const OffersManager: React.FC<{
                 className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'السعر السابق (عربي - للخصم الفعلي فقط)' : 'Previous Price (AR - Optional)'}
+              </label>
+              <input
+                type="text"
+                value={editing.previousPriceAr || ''}
+                onChange={(e) => setEditing({ ...editing, previousPriceAr: e.target.value })}
+                placeholder={lang === 'ar' ? 'يظهر مشطوباً عند وجود سعر حالي' : 'Strikethrough if discounted'}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'السعر السابق (إنجليزي - اختياري)' : 'Previous Price (EN - Optional)'}
+              </label>
+              <input
+                type="text"
+                value={editing.previousPriceEn || ''}
+                onChange={(e) => setEditing({ ...editing, previousPriceEn: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'تاريخ بداية العرض (اختياري)' : 'Valid From (Optional)'}
+              </label>
+              <input
+                type="date"
+                dir="ltr"
+                value={editing.validFrom || ''}
+                onChange={(e) => setEditing({ ...editing, validFrom: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'تاريخ نهاية العرض (اختياري)' : 'Valid Until (Optional)'}
+              </label>
+              <input
+                type="date"
+                dir="ltr"
+                value={editing.validUntil || ''}
+                onChange={(e) => setEditing({ ...editing, validUntil: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                {lang === 'ar' ? 'ترتيب الظهور' : 'Display Order'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={1000}
+                value={editing.sortOrder ?? 1}
+                onChange={(e) =>
+                  setEditing({ ...editing, sortOrder: Number(e.target.value) || 0 })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm tabular-nums"
+              />
+            </div>
           </div>
 
           <ImageUrlInput
-            label={lang === 'ar' ? 'صورة العرض' : 'Offer Image'}
+            lang={lang}
+            onToast={onToast}
+            label={lang === 'ar' ? 'صورة العرض (رفع من الجهاز أو اختيار صورة)' : 'Offer Image'}
             value={editing.imageUrl || ''}
             onChange={(url) => setEditing({ ...editing, imageUrl: url })}
           />
 
-          <div className="flex items-center justify-between pt-2">
-            <label className="inline-flex items-center gap-2 text-sm text-neutral-700">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-neutral-100">
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-neutral-700">
               <input
                 type="checkbox"
                 checked={editing.isActive}
                 onChange={(e) => setEditing({ ...editing, isActive: e.target.checked })}
               />
-              <span>{lang === 'ar' ? 'مفعل وظاهر' : 'Active'}</span>
+              <span>{lang === 'ar' ? 'تفعيل العرض وظهوره للزوار' : 'Active & Visible on Site'}</span>
             </label>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="px-4 py-2 text-xs border border-neutral-300 rounded-lg"
+                className="px-4 py-2 text-xs font-medium border border-neutral-300 rounded-lg"
               >
                 {lang === 'ar' ? 'إلغاء' : 'Cancel'}
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 bg-[#050505] text-white text-xs font-bold rounded-lg"
+                className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#050505] border border-[#C9982D]/75 text-[#EDD5A4] text-xs font-bold rounded-lg disabled:opacity-60"
               >
-                {saving ? '...' : lang === 'ar' ? 'حفظ' : 'Save'}
+                <Save className="w-3.5 h-3.5" />
+                <span>{saving ? '...' : lang === 'ar' ? 'حفظ العرض' : 'Save Offer'}</span>
               </button>
             </div>
           </div>
         </form>
       )}
 
-      <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
+      <div className="bg-white border border-neutral-200 rounded-2xl overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 border-b border-neutral-200 text-xs text-neutral-600">
             <tr>
               <th className="py-3 px-4 text-start">{lang === 'ar' ? 'العرض' : 'Offer'}</th>
-              <th className="py-3 px-4 text-start">{lang === 'ar' ? 'الوجهة' : 'Destination'}</th>
+              <th className="py-3 px-4 text-start">{lang === 'ar' ? 'التصنيف' : 'Category'}</th>
               <th className="py-3 px-4 text-start">{lang === 'ar' ? 'السعر' : 'Price'}</th>
+              <th className="py-3 px-4 text-start">{lang === 'ar' ? 'الصلاحية' : 'Validity'}</th>
+              <th className="py-3 px-4 text-start">{lang === 'ar' ? 'الحالة' : 'Status'}</th>
               <th className="py-3 px-4 text-end">{lang === 'ar' ? 'إجراءات' : 'Actions'}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100">
-            {offers.map((o) => (
-              <tr key={o.id} className="hover:bg-neutral-50/70">
-                <td className="py-3 px-4 font-semibold text-[#050505]">
-                  {lang === 'ar' ? o.titleAr : o.titleEn}
-                </td>
-                <td className="py-3 px-4 text-neutral-600">
-                  {lang === 'ar' ? o.destinationAr : o.destinationEn}
-                </td>
-                <td className="py-3 px-4 text-neutral-600">
-                  {(lang === 'ar' ? o.priceLabelAr : o.priceLabelEn) || (lang === 'ar' ? 'عند الطلب' : 'On request')}
-                </td>
-                <td className="py-3 px-4 text-end space-x-2 space-x-reverse">
-                  <button
-                    type="button"
-                    onClick={() => setEditing(o)}
-                    className="text-xs font-semibold text-[#050505] hover:text-[#A37C28]"
-                  >
-                    {lang === 'ar' ? 'تعديل' : 'Edit'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await adminDeleteOffer(o.id);
-                      logAdminMutation(
-                        `حذف عرض سفر: ${o.titleAr}`,
-                        `Deleted offer: ${o.titleEn}`,
-                        `offers/${o.id}`,
-                        'warning'
-                      );
-                      await onRefresh();
-                      onToast('success', lang === 'ar' ? 'تم حذف العرض.' : 'Offer deleted.');
-                    }}
-                    className="text-xs text-red-600"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 inline" />
-                  </button>
+            {displayedOffers.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-10 text-center text-xs text-neutral-500">
+                  {lang === 'ar' ? 'لا توجد عروض مسجلة ضمن هذا التصنيف.' : 'No offers in this category.'}
                 </td>
               </tr>
-            ))}
+            ) : (
+              displayedOffers.map((o) => {
+                const cat = inferOfferServiceCategory(o);
+                const catLabel =
+                  lang === 'ar' ? OFFER_CATEGORY_LABEL_MAP[cat].ar : OFFER_CATEGORY_LABEL_MAP[cat].en;
+                const price = (lang === 'ar' ? o.priceLabelAr : o.priceLabelEn)?.trim();
+                const prev = (lang === 'ar' ? o.previousPriceAr : o.previousPriceEn)?.trim();
+                const validNow = isOfferCurrentlyValid(o);
+
+                return (
+                  <tr key={o.id} className="hover:bg-neutral-50/70">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-9 rounded-lg overflow-hidden border border-neutral-200 bg-neutral-100 shrink-0">
+                          <SmartImage
+                            src={o.imageUrl}
+                            alt={lang === 'ar' ? o.titleAr : o.titleEn}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#050505] truncate max-w-[220px]">
+                            {lang === 'ar' ? o.titleAr : o.titleEn}
+                          </p>
+                          {(o.destinationAr || o.destinationEn) && (
+                            <p className="text-[11px] text-neutral-500 truncate">
+                              {lang === 'ar' ? o.destinationAr : o.destinationEn}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-xs font-medium text-[#A37C28] whitespace-nowrap">
+                      {catLabel}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-neutral-700 whitespace-nowrap">
+                      {price ? (
+                        <div className="space-y-0.5">
+                          <span className="font-bold text-[#050505]">{price}</span>
+                          {prev && prev !== price && (
+                            <span className="block text-[11px] text-neutral-400 line-through">
+                              {prev}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-neutral-500">
+                          {lang === 'ar' ? 'عند الطلب' : 'On request'}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-neutral-500 tabular-nums whitespace-nowrap">
+                      {o.validFrom || o.validUntil
+                        ? `${o.validFrom || '—'} → ${o.validUntil || '—'}`
+                        : lang === 'ar'
+                          ? 'مفتوح'
+                          : 'Open'}
+                    </td>
+                    <td className="py-3 px-4 text-xs whitespace-nowrap">
+                      {!o.isActive ? (
+                        <span className="text-neutral-500 font-medium">
+                          {lang === 'ar' ? 'متوقف' : 'Paused'}
+                        </span>
+                      ) : !validNow ? (
+                        <span className="text-amber-700 font-semibold">
+                          {lang === 'ar' ? 'خارج الصلاحية' : 'Out of dates'}
+                        </span>
+                      ) : (
+                        <span className="text-emerald-700 font-semibold">
+                          {lang === 'ar' ? 'مفعل' : 'Active'}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-end whitespace-nowrap">
+                      <div className="inline-flex items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={togglingId === o.id}
+                          onClick={() => handleToggleActive(o)}
+                          title={
+                            o.isActive
+                              ? lang === 'ar'
+                                ? 'إيقاف العرض مؤقتاً'
+                                : 'Pause Offer'
+                              : lang === 'ar'
+                                ? 'تفعيل العرض'
+                                : 'Activate Offer'
+                          }
+                          className={`inline-flex items-center gap-1 text-xs font-semibold transition-colors ${
+                            o.isActive
+                              ? 'text-amber-700 hover:text-amber-900'
+                              : 'text-emerald-700 hover:text-emerald-900'
+                          }`}
+                        >
+                          {o.isActive ? (
+                            <>
+                              <PauseCircle className="w-3.5 h-3.5" />
+                              <span>{lang === 'ar' ? 'إيقاف' : 'Pause'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <PlayCircle className="w-3.5 h-3.5" />
+                              <span>{lang === 'ar' ? 'تفعيل' : 'Activate'}</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditing({
+                              ...o,
+                              category: inferOfferServiceCategory(o),
+                            })
+                          }
+                          className="text-xs font-semibold text-[#050505] hover:text-[#A37C28]"
+                        >
+                          {lang === 'ar' ? 'تعديل' : 'Edit'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminDeleteOffer(o.id);
+                            logAdminMutation(
+                              `حذف عرض سفر: ${o.titleAr}`,
+                              `Deleted offer: ${o.titleEn}`,
+                              `offers/${o.id}`,
+                              'warning'
+                            );
+                            await onRefresh();
+                            onToast('success', lang === 'ar' ? 'تم حذف العرض.' : 'Offer deleted.');
+                          }}
+                          className="text-xs text-red-600 hover:text-red-800"
+                          aria-label={lang === 'ar' ? 'حذف' : 'Delete'}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 inline" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
@@ -1669,7 +2142,9 @@ export const SiteSettingsManager: React.FC<{
                 }
                 className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#C9982D]"
               >
-                <option value="12h">{lang === 'ar' ? 'نظام 12 ساعة (ص / م)' : '12-Hour (AM / PM)'}</option>
+                <option value="12h">
+                  {lang === 'ar' ? 'نظام 12 ساعة (صباحاً / مساءً)' : '12-Hour (AM / PM)'}
+                </option>
                 <option value="24h">{lang === 'ar' ? 'نظام 24 ساعة' : '24-Hour Format'}</option>
               </select>
             </div>

@@ -163,93 +163,108 @@ export const HajjUmrahPage: React.FC<HajjUmrahPageProps> = ({
         </div>
 
         {/* Programs List */}
-        <StaggerGrid className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-20">
-          {filteredPrograms.map((prog) => {
-            const features = (lang === 'ar' ? prog.featuresAr : prog.featuresEn) || [];
-            const priceLabel = lang === 'ar' ? prog.priceLabelAr : prog.priceLabelEn;
-            return (
-              <StaggerItem key={prog.id}>
-                <article className="group h-full bg-white border border-neutral-200 hover:border-[#C9982D] rounded-2xl overflow-hidden flex flex-col transition-all duration-300 hover:shadow-lg">
-                  <div className="aspect-[16/10] bg-neutral-100 overflow-hidden">
-                    <SmartImage
-                      src={prog.imageUrl}
-                      alt={lang === 'ar' ? prog.titleAr : prog.titleEn}
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-6 flex-1 flex flex-col">
-                    <div className="flex items-center gap-2 text-xs text-[#A37C28] font-semibold mb-1.5">
-                      <span>
-                        {prog.category === 'hajj'
-                          ? lang === 'ar'
-                            ? 'برنامج حج'
-                            : 'Hajj Program'
-                          : lang === 'ar'
-                            ? 'برنامج عمرة'
-                            : 'Umrah Program'}
-                      </span>
-                      {prog.durationAr && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{lang === 'ar' ? prog.durationAr : prog.durationEn}</span>
-                        </>
-                      )}
+        {filteredPrograms.length === 0 ? (
+          <div className="bg-white border border-neutral-200 rounded-2xl p-10 sm:p-14 text-center max-w-2xl mx-auto mb-20 space-y-4">
+            <p className="font-display text-lg font-bold text-[#050505]">
+              {lang === 'ar'
+                ? 'ستُعلن برامج الحج والعمرة المعتمدة قريباً'
+                : 'Approved Hajj & Umrah Programs Coming Soon'}
+            </p>
+            <p className="text-sm text-neutral-600 leading-relaxed">
+              {lang === 'ar'
+                ? 'يمكنك إرسال طلبك أو استفسارك الآن عبر النموذج أدناه وسيتواصل معك فريق المسار بالتفاصيل والخيارات المتاحة.'
+                : 'Submit your inquiry via the form below and our team will share available seasonal arrangements directly.'}
+            </p>
+          </div>
+        ) : (
+          <StaggerGrid className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-20">
+            {filteredPrograms.map((prog) => {
+              const features = (lang === 'ar' ? prog.featuresAr : prog.featuresEn) || [];
+              const priceLabel = lang === 'ar' ? prog.priceLabelAr : prog.priceLabelEn;
+              return (
+                <StaggerItem key={prog.id}>
+                  <article className="group h-full bg-white border border-neutral-200 hover:border-[#C9982D] rounded-2xl overflow-hidden flex flex-col transition-all duration-300 hover:shadow-lg">
+                    <div className="aspect-[16/10] bg-neutral-100 overflow-hidden">
+                      <SmartImage
+                        src={prog.imageUrl}
+                        alt={lang === 'ar' ? prog.titleAr : prog.titleEn}
+                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
                     </div>
-                    <h3 className="font-display text-xl font-bold text-[#050505] mb-2">
-                      {lang === 'ar' ? prog.titleAr : prog.titleEn}
-                    </h3>
-                    <p className="text-sm text-neutral-600 leading-relaxed mb-4">
-                      {lang === 'ar' ? prog.descriptionAr : prog.descriptionEn}
-                    </p>
-
-                    <div className="space-y-2 text-xs text-neutral-600 bg-neutral-50 border border-neutral-200/70 rounded-xl p-3.5 mb-4">
-                      {(prog.accommodationAr || prog.accommodationEn) && (
-                        <p>
-                          <strong className="text-[#050505]">{t.hajjUmrah.accommodation}: </strong>
-                          {lang === 'ar' ? prog.accommodationAr : prog.accommodationEn}
-                        </p>
-                      )}
-                      {(prog.transportAr || prog.transportEn) && (
-                        <p>
-                          <strong className="text-[#050505]">{t.hajjUmrah.transport}: </strong>
-                          {lang === 'ar' ? prog.transportAr : prog.transportEn}
-                        </p>
-                      )}
-                    </div>
-
-                    {features.length > 0 && (
-                      <ul className="space-y-2 mb-6 flex-1">
-                        {features.map((f, i) => (
-                          <li key={i} className="flex items-start gap-2 text-xs text-neutral-700">
-                            <CheckCircle2 className="w-4 h-4 text-[#C9982D] shrink-0 mt-0.5" />
-                            <span>{f}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    <div className="pt-4 border-t border-neutral-200 space-y-3">
-                      <div>
-                        <p className="text-sm font-bold text-[#050505]">
-                          {priceLabel ? priceLabel : t.offers.priceUponRequest}
-                        </p>
-                        {!priceLabel && (
-                          <p className="text-xs text-neutral-500">{t.hajjUmrah.priceConfigurableNote}</p>
+                    <div className="p-6 flex-1 flex flex-col">
+                      <div className="flex items-center gap-2 text-xs text-[#A37C28] font-semibold mb-1.5">
+                        <span>
+                          {prog.category === 'hajj'
+                            ? lang === 'ar'
+                              ? 'برنامج حج'
+                              : 'Hajj Program'
+                            : lang === 'ar'
+                              ? 'برنامج عمرة'
+                              : 'Umrah Program'}
+                        </span>
+                        {prog.durationAr && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{lang === 'ar' ? prog.durationAr : prog.durationEn}</span>
+                          </>
                         )}
                       </div>
-                      <MagneticButton
-                        onClick={() => scrollToForm(prog)}
-                        className="w-full py-3 bg-[#050505] border border-[#C9982D]/85 hover:bg-[#141414] hover:border-[#E0B85A] text-[#EDD5A4] hover:text-white text-sm font-bold rounded-xl transition-all"
-                      >
-                        {t.hajjUmrah.requestProgram}
-                      </MagneticButton>
+                      <h3 className="font-display text-xl font-bold text-[#050505] mb-2">
+                        {lang === 'ar' ? prog.titleAr : prog.titleEn}
+                      </h3>
+                      <p className="text-sm text-neutral-600 leading-relaxed mb-4">
+                        {lang === 'ar' ? prog.descriptionAr : prog.descriptionEn}
+                      </p>
+
+                      <div className="space-y-2 text-xs text-neutral-600 bg-neutral-50 border border-neutral-200/70 rounded-xl p-3.5 mb-4">
+                        {(prog.accommodationAr || prog.accommodationEn) && (
+                          <p>
+                            <strong className="text-[#050505]">{t.hajjUmrah.accommodation}: </strong>
+                            {lang === 'ar' ? prog.accommodationAr : prog.accommodationEn}
+                          </p>
+                        )}
+                        {(prog.transportAr || prog.transportEn) && (
+                          <p>
+                            <strong className="text-[#050505]">{t.hajjUmrah.transport}: </strong>
+                            {lang === 'ar' ? prog.transportAr : prog.transportEn}
+                          </p>
+                        )}
+                      </div>
+
+                      {features.length > 0 && (
+                        <ul className="space-y-2 mb-6 flex-1">
+                          {features.map((f, i) => (
+                            <li key={i} className="flex items-start gap-2 text-xs text-neutral-700">
+                              <CheckCircle2 className="w-4 h-4 text-[#C9982D] shrink-0 mt-0.5" />
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="pt-4 border-t border-neutral-200 space-y-3">
+                        <div>
+                          <p className="text-sm font-bold text-[#050505]">
+                            {priceLabel ? priceLabel : t.offers.priceUponRequest}
+                          </p>
+                          {!priceLabel && (
+                            <p className="text-xs text-neutral-500">{t.hajjUmrah.priceConfigurableNote}</p>
+                          )}
+                        </div>
+                        <MagneticButton
+                          onClick={() => scrollToForm(prog)}
+                          className="w-full py-3 bg-[#050505] border border-[#C9982D]/85 hover:bg-[#141414] hover:border-[#E0B85A] text-[#EDD5A4] hover:text-white text-sm font-bold rounded-xl transition-all"
+                        >
+                          {t.hajjUmrah.requestProgram}
+                        </MagneticButton>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              </StaggerItem>
-            );
-          })}
-        </StaggerGrid>
+                  </article>
+                </StaggerItem>
+              );
+            })}
+          </StaggerGrid>
+        )}
 
         {/* Direct Hajj/Umrah Request Form */}
         <FadeUpSection id="hajj-umrah-booking-form" className="scroll-mt-24">

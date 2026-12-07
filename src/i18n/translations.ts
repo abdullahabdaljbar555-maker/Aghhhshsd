@@ -132,15 +132,27 @@ export const TRANSLATIONS: Record<
       escalationHeading: string;
     };
     offers: {
+      pageTitle: string;
+      pageSubtitle: string;
       all: string;
-      travel: string;
-      hotel: string;
-      package: string;
-      seasonal: string;
+      hajj: string;
+      umrah: string;
+      family_visit: string;
+      work_visa: string;
+      flight: string;
+      transport: string;
+      viewAllOffers: string;
+      bookNow: string;
+      inquireOffer: string;
       requestOffer: string;
       shareOffer: string;
       copiedToast: string;
       priceUponRequest: string;
+      previousPriceLabel: string;
+      validUntilLabel: string;
+      validRangeLabel: string;
+      emptyCategory: string;
+      requestCustomOffer: string;
     };
     hajjUmrah: {
       allTab: string;
@@ -210,7 +222,7 @@ export const TRANSLATIONS: Record<
       about: 'من نحن',
       services: 'خدماتنا',
       hajjUmrah: 'الحج والعمرة',
-      offers: 'عروض السفر',
+      offers: 'عروضنا',
       destinations: 'الوجهات',
       trackOrder: 'تتبع طلبك',
       contact: 'تواصل معنا',
@@ -238,9 +250,9 @@ export const TRANSLATIONS: Record<
       hajjUmrahSubtitle:
         'تنسيق متكامل لتأشيرات وبرامج الحج والعمرة مع خيارات سكن قريبة من الحرمين الشريفين وتنقلات منظمة.',
       viewAllPrograms: 'استعراض كافة البرامج',
-      offersTitle: 'عروض السفر والرحلات المختارة',
+      offersTitle: 'عروضنا المختارة',
       offersSubtitle:
-        'خيارات سفر قابلة للتخصيص وفق جدولك ووجهتك مع تأكيد التوافر الفعلي عند الطلب.',
+        'مختارات متنوعة من خدمات المسار للحج والعمرة والطيران والنقل الدولي — استعرض كافة العروض المصنفة حسب الخدمة.',
       destinationsTitle: 'الوجهات والمحطات الدولية',
       destinationsSubtitle:
         'مكة المكرمة والمدينة المنورة، القاهرة وعمّان، وشبكة رحلات الخطوط الجوية اليمنية والطيران العالمي.',
@@ -335,9 +347,9 @@ export const TRANSLATIONS: Record<
         'ملاحظة مهمة: إرسال الطلب يسجل استفساراً رسمياً للمراجعة. لا تُعتمد التذاكر أو الحجوزات أو التكلفة إلا بعد التحقق الفعلي من التوافر والتواصل معك.',
       officialDecisionDisclaimer:
         'تنويه رسمي: يتولى المكتب تدقيق المستندات وتقديم ومتابعة الطلبات وفق الأنظمة المعتمدة، بينما يخضع قرار القبول والإصدار حصراً للجهات الرسمية المختصة دون وعود مسبقة.',
-      successTitle: 'تم استلام طلبك بنجاح',
+      successTitle: 'تم استلام طلبك بنجاح وهو قيد المراجعة',
       successSubtitle:
-        'شكراً لتواصلك مع المسار للسفريات وخدمات الحج والعمرة. تم تسجيل طلبك بنجاح وسيتواصل معك فريقنا لمتابعة التفاصيل.',
+        'شكراً لتواصلك مع المسار للسفريات وخدمات الحج والعمرة. تم تسجيل طلبك برقم مرجعي خاص وهو الآن قيد المراجعة الأولية، وسيتواصل معك فريقنا بعد التحقق من التوافر والتفاصيل.',
       refLabel: 'الرقم المرجعي للطلب',
       trackThisOrderBtn: 'متابعة حالة هذا الطلب',
       newRequestBtn: 'تقديم طلب جديد',
@@ -366,15 +378,28 @@ export const TRANSLATIONS: Record<
       escalationHeading: 'هل ترغب بالمتابعة المباشرة مع مستشارينا؟',
     },
     offers: {
+      pageTitle: 'عروضنا',
+      pageSubtitle:
+        'تصفح جميع عروض المسار المصنفة حسب نوع الخدمة، مع تأكيد التوافر الفعلي والتفاصيل المعتمدة عند الطلب.',
       all: 'جميع العروض',
-      travel: 'عروض السفر',
-      hotel: 'عروض الفنادق',
-      package: 'برامج الرحلات',
-      seasonal: 'العروض الموسمية',
+      hajj: 'عروض الحج',
+      umrah: 'عروض العمرة',
+      family_visit: 'عروض الزيارات العائلية',
+      work_visa: 'عروض تأشيرات العمل',
+      flight: 'عروض تذاكر الطيران',
+      transport: 'عروض السفر والنقل الدولي',
+      viewAllOffers: 'عرض جميع العروض',
+      bookNow: 'احجز الآن',
+      inquireOffer: 'استفسر عن العرض',
       requestOffer: 'اطلب هذا العرض',
       shareOffer: 'مشاركة العرض',
       copiedToast: 'تم نسخ رابط العرض للمشاركة.',
       priceUponRequest: 'يُعتمد السعر حسب التوافر عند الطلب',
+      previousPriceLabel: 'السعر السابق',
+      validUntilLabel: 'صالح حتى',
+      validRangeLabel: 'صلاحية العرض',
+      emptyCategory: 'ستُعلن العروض قريباً — يمكنك تقديم طلب خدمة مخصص وسيتواصل معك فريقنا بالتفاصيل المعتمدة.',
+      requestCustomOffer: 'اطلب خدمة مخصصة',
     },
     hajjUmrah: {
       allTab: 'جميع البرامج',
@@ -472,9 +497,9 @@ export const TRANSLATIONS: Record<
       hajjUmrahSubtitle:
         'Dedicated coordination for Hajj and Umrah visas, nearby Haramain accommodations, and organized transport.',
       viewAllPrograms: 'View All Programs',
-      offersTitle: 'Curated Travel Offers',
+      offersTitle: 'Featured Offers',
       offersSubtitle:
-        'Flexible flight, coach, and Umrah arrangements confirmed with live availability upon inquiry.',
+        'Selected highlights across Hajj, Umrah, flights, and international transport — explore all categorized offers on our dedicated page.',
       destinationsTitle: 'Key Routes & Destinations',
       destinationsSubtitle:
         'Makkah & Madinah, Cairo & Amman, Yemenia Airways routes, and international global destinations.',
@@ -569,9 +594,9 @@ export const TRANSLATIONS: Record<
         'Important Notice: Submitting this form registers an official inquiry. Tickets, bookings, and final pricing are only confirmed after live availability verification.',
       officialDecisionDisclaimer:
         'Transparency Notice: Our office assists with documentation review and submission follow-up in line with regulations; final visa or clearance approvals rest strictly with official authorities without guarantees.',
-      successTitle: 'Service Request Received',
+      successTitle: 'Request Received — Under Review',
       successSubtitle:
-        'Thank you for contacting Al Masar Travel & Hajj Services. Your request is saved and our team will reach out shortly.',
+        'Thank you for contacting Al Masar Travel & Hajj Services. Your request has been logged for review and is not finalized until our advisors verify availability and contact you.',
       refLabel: 'Tracking Reference',
       trackThisOrderBtn: 'Track This Request',
       newRequestBtn: 'Submit Another Request',
@@ -600,15 +625,28 @@ export const TRANSLATIONS: Record<
       escalationHeading: 'Need direct follow-up with our advisors?',
     },
     offers: {
+      pageTitle: 'Our Offers',
+      pageSubtitle:
+        'Browse all Al Masar offers organized by service category with verified details and live availability confirmation.',
       all: 'All Offers',
-      travel: 'Travel Offers',
-      hotel: 'Hotel Stays',
-      package: 'Flight & Tour',
-      seasonal: 'Seasonal',
+      hajj: 'Hajj Offers',
+      umrah: 'Umrah Offers',
+      family_visit: 'Family Visit Offers',
+      work_visa: 'Work Visa Offers',
+      flight: 'Flight Ticket Offers',
+      transport: 'International Travel & Transport',
+      viewAllOffers: 'View All Offers',
+      bookNow: 'Book Now',
+      inquireOffer: 'Inquire About Offer',
       requestOffer: 'Request This Offer',
       shareOffer: 'Share Offer',
       copiedToast: 'Offer link copied for sharing.',
       priceUponRequest: 'Confirmed upon live availability check',
+      previousPriceLabel: 'Previously',
+      validUntilLabel: 'Valid until',
+      validRangeLabel: 'Offer Validity',
+      emptyCategory: 'New verified offers will be announced soon — you can still request this service directly.',
+      requestCustomOffer: 'Request Custom Service',
     },
     hajjUmrah: {
       allTab: 'All Programs',

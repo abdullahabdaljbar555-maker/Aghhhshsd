@@ -108,19 +108,21 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
   const activeStatusMeta = result ? BOOKING_STATUS_META[result.status] || BOOKING_STATUS_META.new : null;
 
   const progressSteps = BOOKING_STATUS_ORDER.filter(
-    (s) => s !== 'rejected' && s !== 'awaiting_info'
-  ); // new -> reviewing -> in_progress -> completed
+    (s) => s !== 'cancelled'
+  ); // new -> reviewing -> contacted -> confirmed -> completed
 
   const currentLinearIdx = result
     ? result.status === 'new'
       ? 0
       : result.status === 'reviewing' || result.status === 'awaiting_info'
         ? 1
-        : result.status === 'in_progress'
+        : result.status === 'contacted' || result.status === 'in_progress'
           ? 2
-          : result.status === 'completed'
+          : result.status === 'confirmed'
             ? 3
-            : -1
+            : result.status === 'completed'
+              ? 4
+              : -1
     : -1;
 
   return (
@@ -261,9 +263,9 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
             </span>
           </div>
 
-          {/* Visual 4-stage / 6-status Stepper */}
+          {/* Visual 5-stage Stepper */}
           <div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {progressSteps.map((stepKey, idx) => {
                 const meta = BOOKING_STATUS_META[stepKey];
                 const isDoneOrCurrent =
@@ -271,8 +273,9 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
                   result.status !== 'cancelled' &&
                   idx <= currentLinearIdx;
                 const isCurrent =
-                  (result.status === stepKey) ||
-                  (result.status === 'awaiting_info' && stepKey === 'reviewing');
+                  result.status === stepKey ||
+                  (result.status === 'awaiting_info' && stepKey === 'reviewing') ||
+                  (result.status === 'in_progress' && stepKey === 'contacted');
                 return (
                   <div
                     key={stepKey}

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowUpLeft, ArrowUpRight, Search, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { LUXURY_EASE } from './MotionPrimitives';
-import { FAQ_ITEMS } from '../data/defaults';
+import { FAQ_ITEMS, isOfferCurrentlyValid } from '../data/defaults';
 import { TRANSLATIONS } from '../i18n/translations';
 import type {
   Destination,
@@ -77,7 +77,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       }
     });
 
-    offers.forEach((o) => {
+    offers.filter((o) => isOfferCurrentlyValid(o)).forEach((o) => {
       const title = lang === 'ar' ? o.titleAr : o.titleEn;
       const desc = lang === 'ar' ? o.descriptionAr : o.descriptionEn;
       if (

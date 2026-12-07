@@ -13,7 +13,10 @@ import {
 import {
   DEFAULT_SERVICES,
   SERVICE_CATEGORIES,
+  getOfferBookingServiceType,
   inferCategoryForService,
+  inferOfferServiceCategory,
+  isOfferCurrentlyValid,
 } from '../data/defaults';
 import { TRANSLATIONS } from '../i18n/translations';
 import { BookingForm } from '../components/BookingForm';
@@ -33,14 +36,17 @@ import { SmartImage } from '../components/SmartImage';
 import type {
   BookingPrefill,
   Language,
+  ServiceBookingType,
   ServiceCategoryKey,
   SiteSettings,
+  TravelOffer,
   TravelService,
 } from '../types';
 
 interface ServicesPageProps {
   lang: Language;
   services: TravelService[];
+  offers?: TravelOffer[];
   settings?: SiteSettings;
   selectedCategoryKey?: ServiceCategoryKey;
   selectedSlug?: string;
@@ -66,6 +72,7 @@ function getCategoryIcon(key: ServiceCategoryKey) {
 export const ServicesPage: React.FC<ServicesPageProps> = ({
   lang,
   services,
+  offers = [],
   settings,
   selectedCategoryKey,
   selectedSlug,
@@ -77,6 +84,21 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
   const t = TRANSLATIONS[lang];
   const ArrowDir = lang === 'ar' ? ArrowLeft : ArrowRight;
   const embeddedFormRef = useRef<HTMLDivElement | null>(null);
+
+  const activeValidOffers = useMemo(
+    () => offers.filter((o) => isOfferCurrentlyValid(o)),
+    [offers]
+  );
+
+  const findLinkedOffers = (bookingType: ServiceBookingType) =>
+    activeValidOffers.filter((o) => {
+      const offerBt = getOfferBookingServiceType(o);
+      if (bookingType === 'visa') {
+        const cat = inferOfferServiceCategory(o);
+        return cat === 'family_visit' || cat === 'work_visa';
+      }
+      return offerBt === bookingType;
+    });
 
   const mergedServices = useMemo(() => {
     // Preserve custom Firestore services, supplemented by any official divisions not yet synced
@@ -135,6 +157,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
     const fullDesc = lang === 'ar' ? service.fullDescAr : service.fullDescEn;
     const features = (lang === 'ar' ? service.featuresAr : service.featuresEn) || [];
     const siblingServices = servicesByDivision[division.key].filter((s) => s.slug !== service.slug);
+    const linkedOffers = findLinkedOffers(service.bookingType);
 
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-16">
@@ -269,6 +292,54 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
             onBackHome={() => onNavigate('/')}
           />
         </div>
+
+        {/* Linked Published Offers for This Service */}
+        {linkedOffers.length > 0 && (
+          <div className="pt-10 border-t border-neutral-200 space-y-6">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="font-display text-xl font-bold text-[#050505]">
+                {lang === 'ar' ? 'العروض المرتبطة بهذه الخدمة' : 'Related Offers for This Service'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('/offers')}
+                className="text-xs font-bold text-[#A37C28] hover:text-[#050505] transition-colors"
+              >
+                {t.offers.viewAllOffers}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {linkedOffers.slice(0, 3).map((offer) => (
+                <div
+                  key={offer.id}
+                  className="bg-white border border-neutral-200 hover:border-[#C9982D] rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all"
+                >
+                  <div className="space-y-2">
+                    <h3 className="font-display text-base font-bold text-[#050505]">
+                      {lang === 'ar' ? offer.titleAr : offer.titleEn}
+                    </h3>
+                    <p className="text-xs text-neutral-600 leading-relaxed line-clamp-3">
+                      {lang === 'ar' ? offer.descriptionAr : offer.descriptionEn}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onBookWithPrefill({
+                        serviceType: getOfferBookingServiceType(offer),
+                        destination: (lang === 'ar' ? offer.destinationAr : offer.destinationEn) || undefined,
+                        relatedItemTitle: lang === 'ar' ? offer.titleAr : offer.titleEn,
+                      })
+                    }
+                    className="w-full py-2.5 bg-[#050505] border border-[#C9982D] text-[#EDD5A4] hover:text-white text-xs font-bold rounded-xl transition-colors"
+                  >
+                    {t.offers.requestOffer}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Related services in same division */}
         {siblingServices.length > 0 && (
@@ -789,6 +860,45 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
           })}
         </FadeUpSection>
       </div>
+
+      {/* Customer Support & General Inquiries Banner */}
+      <FadeUpSection className="bg-[#050505] text-white border border-[#C9982D]/35 rounded-3xl p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="max-w-2xl space-y-2">
+          <p className="text-xs font-bold text-[#E0B85A]">
+            {lang === 'ar' ? 'الاستفسارات وخدمة العملاء' : 'CUSTOMER INQUIRIES & SUPPORT'}
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+            {lang === 'ar' ? 'هل لديك استفسار عن رحلة أو مستندات مطلوبة؟' : 'Have a question about a trip or required documents?'}
+          </h2>
+          <p className="text-sm text-neutral-300 leading-relaxed">
+            {lang === 'ar'
+              ? 'يمكنك إرسال استفسارك مباشرة عبر قسم خدمة العملاء أو التواصل عبر الواتساب الرسمي لفروع السعودية واليمن.'
+              : 'Submit your question directly to our Customer Support desk or reach our official Saudi and Yemen WhatsApp lines.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              onBookWithPrefill({
+                serviceType: 'consultation',
+                relatedItemTitle:
+                  lang === 'ar' ? 'الاستفسارات وخدمة العملاء' : 'Customer Inquiries & Support',
+              })
+            }
+            className="px-6 py-3 bg-[#C9982D] hover:bg-[#E0B85A] text-[#050505] text-xs sm:text-sm font-bold rounded-xl transition-colors"
+          >
+            {lang === 'ar' ? 'إرسال استفسار الآن' : 'Send Inquiry'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('/contact')}
+            className="px-5 py-3 border border-white/25 hover:border-[#C9982D] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors"
+          >
+            {t.nav.contact}
+          </button>
+        </div>
+      </FadeUpSection>
     </div>
   );
 };

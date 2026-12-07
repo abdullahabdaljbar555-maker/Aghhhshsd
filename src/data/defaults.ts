@@ -6,6 +6,7 @@ import type {
   ServiceBookingType,
   ServiceCategoryKey,
   ServiceCategoryMeta,
+  ServiceOfferCategory,
   SiteImage,
   SiteSettings,
   TravelOffer,
@@ -349,7 +350,89 @@ export const DEFAULT_SERVICES: TravelService[] = [
     isActive: true,
     sortOrder: 7,
   },
+  {
+    id: 'hajj-services-coordination',
+    slug: 'hajj-services-coordination',
+    category: 'hajj-umrah-visas',
+    titleAr: 'خدمات الحج وتنسيق المناسك',
+    titleEn: 'Hajj Services & Coordination',
+    shortDescAr:
+      'استقبال طلبات ومعلومات موسم الحج وتنسيق المستندات والترتيبات المعتمدة وفق الأنظمة الرسمية.',
+    shortDescEn:
+      'Structured Hajj inquiry intake, documentation checks, and official season coordination.',
+    fullDescAr:
+      'نرافق ضيوف الرحمن في مرحلة التحضير لموسم الحج من خلال توضيح المتطلبات الرسمية وتدقيق المستندات وتنسيق ترتيبات السفر والإقامة والتنقل المعتمدة وفق الضوابط النظامية لكل موسم.',
+    fullDescEn:
+      'We support Hajj applicants with clear official requirements, document review, and seasonal travel, hospitality, and transport coordination aligned with approved regulations.',
+    imageUrl: GENERATED_IMAGES.madinahNabawi,
+    bookingType: 'hajj',
+    featuresAr: [
+      'مراجعة متطلبات ومستندات موسم الحج المعتمدة',
+      'متابعة طلبات التسجيل والتنسيق خطوة بخطوة',
+      'توضيح الخيارات الفعلية للإقامة والتنقل عند التواصل الرسمي',
+      'تواصل مستمر وواضح عبر فروع السعودية واليمن',
+    ],
+    featuresEn: [
+      'Review of official seasonal Hajj documentation requirements',
+      'Step-by-step registration and coordination follow-up',
+      'Clear communication of live hospitality and transport options',
+      'Direct ongoing support via Saudi and Yemen desks',
+    ],
+    isActive: true,
+    sortOrder: 8,
+  },
+  {
+    id: 'customer-inquiries-support',
+    slug: 'customer-inquiries-support',
+    category: 'special-approvals',
+    titleAr: 'الاستفسارات وخدمة العملاء',
+    titleEn: 'Customer Inquiries & Support',
+    shortDescAr:
+      'قسم مخصص للاستفسارات العامة، متابعة الطلبات القائمة، والاستشارات قبل التقديم عبر القنوات الرسمية.',
+    shortDescEn:
+      'Dedicated channel for general travel inquiries, active request follow-up, and pre-submission guidance.',
+    fullDescAr:
+      'نوفر قناة واضحة لاستقبال كافة الاستفسارات المتعلقة بإجراءات السفر، المستندات المطلوبة للتأشيرات أو الموافقات، وتحديثات الطلبات المسجلة مسبقاً، مع متابعة مباشرة عبر الهاتف أو الواتساب الرسمي.',
+    fullDescEn:
+      'A dedicated channel for travel guidance, visa or clearance documentation questions, and follow-up on existing submissions via our online form or official WhatsApp lines.',
+    imageUrl: GENERATED_IMAGES.luxuryHotelSuite,
+    bookingType: 'consultation',
+    featuresAr: [
+      'إجابات شفافة على استفسارات السفر والتأشيرات والنقل',
+      'متابعة الطلبات الحالية وتحديث بيانات التواصل',
+      'توضيح المستندات المطلوبة قبل البدء بالمعاملة',
+      'تحويل سريع للمستشار المختص عند الحاجة',
+    ],
+    featuresEn: [
+      'Transparent guidance on travel, visa, and transport rules',
+      'Active follow-up and updates for registered requests',
+      'Pre-submission document clarification before applying',
+      'Prompt routing to the relevant travel advisor',
+    ],
+    isActive: true,
+    sortOrder: 9,
+  },
 ];
+
+export const KNOWN_DEMO_IDS = {
+  offers: [
+    'offer-yemenia-routes',
+    'offer-umrah-sanctuary',
+    'offer-global-flights',
+    'offer-international-bus',
+  ],
+  programs: [
+    'umrah-haramain-sanctuary',
+    'umrah-ramadan-family',
+    'hajj-comprehensive-program',
+  ],
+  destinations: [
+    'dest-makkah',
+    'dest-madinah',
+    'dest-egypt-jordan',
+    'dest-global-aviation',
+  ],
+} as const;
 
 export function inferCategoryForService(service: TravelService): ServiceCategoryKey {
   if (service.category) return service.category;
@@ -359,267 +442,168 @@ export function inferCategoryForService(service: TravelService): ServiceCategory
   return 'hajj-umrah-visas';
 }
 
-export const DEFAULT_HAJJ_UMRAH_PROGRAMS: HajjUmrahProgram[] = [
+// Clean production catalog: no fabricated/demo Hajj & Umrah programs by default.
+// Real programs are managed and published strictly through Admin Console -> Firestore.
+export const DEFAULT_HAJJ_UMRAH_PROGRAMS: HajjUmrahProgram[] = [];
+
+export interface OfferCategoryMeta {
+  key: ServiceOfferCategory;
+  titleAr: string;
+  titleEn: string;
+  bookingType: ServiceBookingType;
+  defaultImageUrl: string;
+}
+
+export const OFFER_CATEGORIES_META: OfferCategoryMeta[] = [
   {
-    id: 'umrah-haramain-sanctuary',
-    category: 'umrah',
-    titleAr: 'برنامج العمرة المتكامل — مكة والمدينة',
-    titleEn: 'Integrated Haramain Umrah Program',
-    subtitleAr: 'قابل للتخصيص وتحديث البيانات من لوحة الإدارة',
-    subtitleEn: 'Customizable via Admin Console',
-    descriptionAr:
-      'برنامج عمرة يشمل تنسيق التأشيرة والإقامة في مكة المكرمة والمدينة المنورة والتنقلات المنظمة وفق تواريخ السفر المطلوبة.',
-    descriptionEn:
-      'A complete Umrah arrangement covering visa coordination, selected Makkah and Madinah stays, and scheduled transfers tailored to your travel dates.',
-    accommodationAr: 'خيارات فنادق قريبة من المسجد الحرام والمسجد النبوي حسب الطلب',
-    accommodationEn: 'Selected hotels near Masjid al-Haram & Masjid an-Nabawi on request',
-    transportAr: 'تنقلات منظمة ومكيّفة بين جدة ومكة والمدينة المنورة',
-    transportEn: 'Air-conditioned coordinated transport between Jeddah, Makkah & Madinah',
-    durationAr: 'مدة مرنة حسب اختيار المسافر',
-    durationEn: 'Flexible duration per traveler preference',
-    priceLabelAr: '',
-    priceLabelEn: '',
-    featuresAr: [
-      'تنسيق متطلبات وتأشيرة العمرة خطوة بخطوة',
-      'خيارات إقامة مرنة في مكة المكرمة والمدينة المنورة',
-      'تنظيم الاستقبال والتنقلات الداخلية',
-      'متابعة مستمرة مع فريق المسار',
-    ],
-    featuresEn: [
-      'Step-by-step Umrah visa and requirement coordination',
-      'Flexible accommodation choices in Makkah and Madinah',
-      'Organized arrival reception and intercity transfers',
-      'Continuous Al Masar advisor follow-up',
-    ],
-    imageUrl: GENERATED_IMAGES.heroMakkah,
-    isActive: true,
-    sortOrder: 1,
+    key: 'hajj',
+    titleAr: 'عروض الحج',
+    titleEn: 'Hajj Offers',
+    bookingType: 'hajj',
+    defaultImageUrl: GENERATED_IMAGES.madinahNabawi,
   },
   {
-    id: 'umrah-ramadan-family',
-    category: 'umrah',
-    titleAr: 'برنامج العمرة العائلي المرن',
-    titleEn: 'Flexible Family Umrah Program',
-    subtitleAr: 'مصمم للعائلات والأفراد',
-    subtitleEn: 'Tailored for families & individuals',
-    descriptionAr:
-      'خيار مخصص للعائلات يتيح تنسيق تأشيرات العمرة وترتيب الغرف المتصلة أو الأجنحة العائلية والتنقلات المناسبة لكبار السن والأطفال.',
-    descriptionEn:
-      'Family-oriented Umrah coordination aligning visas, adjoining rooms or suites, and comfortable transport schedules for seniors and children.',
-    accommodationAr: 'أجنحة عائلية وغرف متصلة بخيارات متعددة',
-    accommodationEn: 'Family suites and connecting rooms on request',
-    transportAr: 'تنقلات مريحة من نقطة الوصول وحتى المغادرة',
-    transportEn: 'Comfortable transfers from arrival through departure',
-    durationAr: 'مدة مرنة حسب الطلب',
-    durationEn: 'Flexible duration upon request',
-    priceLabelAr: '',
-    priceLabelEn: '',
-    featuresAr: [
-      'ترتيب الغرف والأجنحة بما يلائم العائلة',
-      'تسهيل متطلبات التقديم الجماعي لأفراد الأسرة',
-      'خيارات تنقل مريحة بين الحرمين الشريفين',
-      'تواصل مباشر لتأكيد كافة التفاصيل قبل السفر',
-    ],
-    featuresEn: [
-      'Room and suite coordination matched to family size',
-      'Unified documentation support for family applications',
-      'Convenient transfers between Makkah and Madinah',
-      'Direct advisor confirmation prior to departure',
-    ],
-    imageUrl: GENERATED_IMAGES.luxuryHotelSuite,
-    isActive: true,
-    sortOrder: 2,
+    key: 'umrah',
+    titleAr: 'عروض العمرة',
+    titleEn: 'Umrah Offers',
+    bookingType: 'umrah',
+    defaultImageUrl: GENERATED_IMAGES.heroMakkah,
   },
   {
-    id: 'hajj-comprehensive-program',
-    category: 'hajj',
-    titleAr: 'برنامج الحج وتنسيق المناسك',
-    titleEn: 'Hajj Coordination Program',
-    subtitleAr: 'متابعة وتنظيم موسم الحج',
-    subtitleEn: 'Season-aligned Hajj logistics',
-    descriptionAr:
-      'برنامج مخصص لمتابعة متطلبات تأشيرات الحج وترتيبات السفر والإقامة والتنقل بين المشاعر المقدسة وفق الضوابط الرسمية المعتمدة.',
-    descriptionEn:
-      'Dedicated Hajj coordination handling travel documentation, structured hospitality, and Mashair transport in compliance with official regulations.',
-    accommodationAr: 'ترتيب السكن وفق فئة البرنامج والأنظمة المعتمدة',
-    accommodationEn: 'Regulated accommodations matched to selected program tier',
-    transportAr: 'تنقلات مجدولة بين مكة والمدينة والمشاعر المقدسة',
-    transportEn: 'Scheduled transfers across Makkah, Madinah, and Mashair sites',
-    durationAr: 'وفق موسم الحج الرسمي',
-    durationEn: 'Aligned with official Hajj season schedule',
-    priceLabelAr: '',
-    priceLabelEn: '',
-    featuresAr: [
-      'متابعة كاملة لإجراءات ومتطلبات موسم الحج',
-      'تنظيم السفر والإقامة والتنقلات المجدولة',
-      'إرشاد وتواصل واضح مع ضيوف الرحمن',
-      'اعتماد الخيارات الفعلية عند التواصل الرسمي',
-    ],
-    featuresEn: [
-      'Comprehensive coordination of official Hajj procedures',
-      'Structured travel, hospitality, and scheduled transfers',
-      'Clear orientation and pilgrim support desk',
-      'Confirmed arrangements communicated transparently',
-    ],
-    imageUrl: GENERATED_IMAGES.madinahNabawi,
-    isActive: true,
-    sortOrder: 3,
+    key: 'family_visit',
+    titleAr: 'عروض الزيارات العائلية',
+    titleEn: 'Family Visit Offers',
+    bookingType: 'visa',
+    defaultImageUrl: GENERATED_IMAGES.passportsVisasDesk,
+  },
+  {
+    key: 'work_visa',
+    titleAr: 'عروض تأشيرات العمل',
+    titleEn: 'Work Visa Offers',
+    bookingType: 'visa',
+    defaultImageUrl: GENERATED_IMAGES.passportsVisasDesk,
+  },
+  {
+    key: 'flight',
+    titleAr: 'عروض تذاكر الطيران',
+    titleEn: 'Flight Ticket Offers',
+    bookingType: 'flight',
+    defaultImageUrl: GENERATED_IMAGES.yemeniaAirliner,
+  },
+  {
+    key: 'transport',
+    titleAr: 'عروض السفر والنقل الدولي',
+    titleEn: 'International Travel & Transport',
+    bookingType: 'transport',
+    defaultImageUrl: GENERATED_IMAGES.internationalCoachBus,
   },
 ];
 
-export const DEFAULT_OFFERS: TravelOffer[] = [
-  {
-    id: 'offer-yemenia-routes',
-    category: 'travel',
-    titleAr: 'تنسيق رحلات الخطوط الجوية اليمنية',
-    titleEn: 'Yemenia Airways Route Coordination',
-    descriptionAr:
-      'متابعة الحجوزات وتوافر المقاعد على مسارات الخطوط الجوية اليمنية وتأكيد المواعيد الفعلية عند الطلب.',
-    descriptionEn:
-      'Flight booking and live seat verification across Yemenia Airways destinations upon request.',
-    detailsAr: 'يشمل التحقق المباشر من المواعيد المتاحة وتنسيق تذاكر الذهاب والعودة بمرونة تامة.',
-    detailsEn: 'Includes direct schedule verification and flexible round-trip ticket planning.',
-    destinationAr: 'وجهات الخطوط اليمنية',
-    destinationEn: 'Yemenia Airways Network',
-    durationAr: 'ذهاب / ذهاب وعودة',
-    durationEn: 'One-way / Round-trip',
-    priceLabelAr: '',
-    priceLabelEn: '',
-    imageUrl: GENERATED_IMAGES.yemeniaAirliner,
-    isActive: true,
-    sortOrder: 1,
-  },
-  {
-    id: 'offer-umrah-sanctuary',
-    category: 'seasonal',
-    titleAr: 'برامج العمرة الموسمية القابلة للتخصيص',
-    titleEn: 'Customizable Seasonal Umrah Programs',
-    descriptionAr:
-      'باقات عمرة شاملة التأشيرة والسكن والتنقل في مكة والمدينة تُصمم حسب تاريخ سفرك وعدد المسافرين.',
-    descriptionEn:
-      'Flexible Umrah packages aligning visa processing, Haramain hotels, and ground transfers to your preferred dates.',
-    detailsAr: 'يتم اعتماد السعر النهائي ومستوى الفندق مباشرة بعد مراجعة التوافر مع العميل.',
-    detailsEn: 'Final hotel category and pricing are confirmed directly with live availability.',
-    destinationAr: 'مكة المكرمة والمدينة المنورة',
-    destinationEn: 'Makkah & Madinah',
-    durationAr: 'حسب اختيار المسافر',
-    durationEn: 'Flexible duration',
-    priceLabelAr: '',
-    priceLabelEn: '',
-    imageUrl: GENERATED_IMAGES.heroMakkah,
-    isActive: true,
-    sortOrder: 2,
-  },
-  {
-    id: 'offer-global-flights',
-    category: 'package',
-    titleAr: 'مبيعات تذاكر الطيران للوجهات العالمية',
-    titleEn: 'Worldwide Airline Ticketing Desk',
-    descriptionAr:
-      'تنسيق رحلات الطيران حول العالم عبر شركات الطيران الدولية مع خيارات ترانزيت مريحة.',
-    descriptionEn:
-      'Global air ticketing across international carriers with convenient layover and multi-city options.',
-    detailsAr: 'متاح للأفراد والعائلات ورجال الأعمال مع خدمة متابعة التعديلات.',
-    detailsEn: 'Available for solo, family, and corporate travelers with itinerary support.',
-    destinationAr: 'وجهات دولية متعددة',
-    destinationEn: 'Worldwide Destinations',
-    durationAr: 'حسب خط السير',
-    durationEn: 'By Itinerary',
-    priceLabelAr: '',
-    priceLabelEn: '',
-    imageUrl: GENERATED_IMAGES.internationalAirportHub,
-    isActive: true,
-    sortOrder: 3,
-  },
-  {
-    id: 'offer-international-bus',
-    category: 'travel',
-    titleAr: 'رحلات النقل الدولي بالحافلات الحديثة',
-    titleEn: 'International Coach Bus Journeys',
-    descriptionAr:
-      'تنظيم حجوزات باصات النقل الدولية والاستعلام عن المواعيد والرحلات البرية المنتظمة.',
-    descriptionEn:
-      'Organized seat reservations and timetable inquiries across regional international coach lines.',
-    detailsAr: 'متابعة دقيقة لمواعيد التحرك ونقاط الانطلاق للأفراد والعائلات.',
-    detailsEn: 'Accurate departure schedules and pickup coordination for individuals and families.',
-    destinationAr: 'مسارات النقل الدولي',
-    destinationEn: 'Regional Cross-Border Routes',
-    durationAr: 'رحلات مجدولة',
-    durationEn: 'Scheduled Departures',
-    priceLabelAr: '',
-    priceLabelEn: '',
-    imageUrl: GENERATED_IMAGES.internationalCoachBus,
-    isActive: true,
-    sortOrder: 4,
-  },
-];
+export const OFFER_CATEGORY_LABEL_MAP: Record<ServiceOfferCategory, { ar: string; en: string }> = {
+  hajj: { ar: 'عروض الحج', en: 'Hajj Offers' },
+  umrah: { ar: 'عروض العمرة', en: 'Umrah Offers' },
+  family_visit: { ar: 'عروض الزيارات العائلية', en: 'Family Visit Offers' },
+  work_visa: { ar: 'عروض تأشيرات العمل', en: 'Work Visa Offers' },
+  flight: { ar: 'عروض تذاكر الطيران', en: 'Flight Ticket Offers' },
+  transport: { ar: 'عروض السفر والنقل الدولي', en: 'International Travel & Transport' },
+};
 
-export const DEFAULT_DESTINATIONS: Destination[] = [
-  {
-    id: 'dest-makkah',
-    nameAr: 'مكة المكرمة',
-    nameEn: 'Makkah Al-Mukarramah',
-    countryAr: 'المملكة العربية السعودية',
-    countryEn: 'Saudi Arabia',
-    descriptionAr:
-      'تنسيق تأشيرات وبرامج الحج والعمرة والإقامة القريبة من المسجد الحرام وخدمات النقل المصاحبة.',
-    descriptionEn:
-      'Coordination of Hajj and Umrah visas, nearby accommodations around Masjid al-Haram, and pilgrimage transfers.',
-    bestSeasonAr: 'طوال العام',
-    bestSeasonEn: 'Year-round',
-    imageUrl: GENERATED_IMAGES.heroMakkah,
-    isActive: true,
-    sortOrder: 1,
-  },
-  {
-    id: 'dest-madinah',
-    nameAr: 'المدينة المنورة',
-    nameEn: 'Al-Madinah Al-Munawwarah',
-    countryAr: 'المملكة العربية السعودية',
-    countryEn: 'Saudi Arabia',
-    descriptionAr:
-      'ترتيب الإقامة بجوار المسجد النبوي الشريف وتنسيق التنقلات بين مكة والمدينة والمطارات.',
-    descriptionEn:
-      'Hotel arrangements surrounding Al-Masjid an-Nabawi with organized intercity connectivity.',
-    bestSeasonAr: 'طوال العام',
-    bestSeasonEn: 'Year-round',
-    imageUrl: GENERATED_IMAGES.madinahNabawi,
-    isActive: true,
-    sortOrder: 2,
-  },
-  {
-    id: 'dest-egypt-jordan',
-    nameAr: 'جمهورية مصر العربية والمملكة الأردنية الهاشمية',
-    nameEn: 'Egypt & Jordan',
-    countryAr: 'القاهرة · عمّان',
-    countryEn: 'Cairo · Amman',
-    descriptionAr:
-      'تنسيق تذاكر الطيران ومتابعة استفسارات الموافقات الأمنية وترتيب مستندات السفر لجمهورية مصر العربية والمملكة الأردنية الهاشمية.',
-    descriptionEn:
-      'Flight reservations and structured inquiry coordination for travel security clearances to Egypt and Jordan.',
-    bestSeasonAr: 'طوال العام',
-    bestSeasonEn: 'Year-round',
-    imageUrl: GENERATED_IMAGES.egyptJordanTravel,
-    isActive: true,
-    sortOrder: 3,
-  },
-  {
-    id: 'dest-global-aviation',
-    nameAr: 'شبكة الوجهات العالمية',
-    nameEn: 'Global Flight Network',
-    countryAr: 'حول العالم',
-    countryEn: 'Worldwide',
-    descriptionAr:
-      'مبيعات تذاكر الطيران الدولية عبر مختلف شركات الطيران العالمية وخدمات تجهيز ملفات التأشيرات المعتمدة.',
-    descriptionEn:
-      'Worldwide air ticketing across leading carriers paired with structured visa documentation support.',
-    bestSeasonAr: 'حسب الوجهة',
-    bestSeasonEn: 'By Destination',
-    imageUrl: GENERATED_IMAGES.internationalAirportHub,
-    isActive: true,
-    sortOrder: 4,
-  },
-];
+const SERVICE_OFFER_KEYS = new Set<ServiceOfferCategory>([
+  'hajj',
+  'umrah',
+  'family_visit',
+  'work_visa',
+  'flight',
+  'transport',
+]);
+
+export function inferOfferServiceCategory(offer: TravelOffer): ServiceOfferCategory {
+  if (SERVICE_OFFER_KEYS.has(offer.category as ServiceOfferCategory)) {
+    return offer.category as ServiceOfferCategory;
+  }
+
+  const hay = `${offer.id} ${offer.titleAr} ${offer.titleEn} ${offer.descriptionAr} ${offer.descriptionEn}`.toLowerCase();
+
+  if (hay.includes('حج') || hay.includes('hajj')) return 'hajj';
+  if (hay.includes('عمرة') || hay.includes('umrah') || offer.category === 'seasonal' || offer.category === 'hotel') {
+    return 'umrah';
+  }
+  if (hay.includes('زيارة عائلي') || hay.includes('الزيارات') || hay.includes('family visit')) {
+    return 'family_visit';
+  }
+  if (hay.includes('تأشيرات العمل') || hay.includes('تأشيرة عمل') || hay.includes('work visa')) {
+    return 'work_visa';
+  }
+  if (hay.includes('باص') || hay.includes('نقل دولي') || hay.includes('coach') || hay.includes('bus') || hay.includes('transport')) {
+    return 'transport';
+  }
+  if (hay.includes('طيران') || hay.includes('الخطوط') || hay.includes('تذاكر') || hay.includes('flight') || hay.includes('airline') || hay.includes('airways')) {
+    return 'flight';
+  }
+
+  return offer.category === 'travel' ? 'transport' : 'flight';
+}
+
+export function getOfferBookingServiceType(offer: TravelOffer): ServiceBookingType {
+  const cat = inferOfferServiceCategory(offer);
+  if (cat === 'hajj') return 'hajj';
+  if (cat === 'umrah') return 'umrah';
+  if (cat === 'family_visit' || cat === 'work_visa') return 'visa';
+  if (cat === 'transport') return 'transport';
+  return 'flight';
+}
+
+export function isOfferCurrentlyValid(offer: TravelOffer, todayIso?: string): boolean {
+  if (!offer.isActive) return false;
+  const today = todayIso || new Date().toISOString().slice(0, 10);
+  if (offer.validFrom && /^\d{4}-\d{2}-\d{2}$/.test(offer.validFrom) && today < offer.validFrom) {
+    return false;
+  }
+  if (offer.validUntil && /^\d{4}-\d{2}-\d{2}$/.test(offer.validUntil) && today > offer.validUntil) {
+    return false;
+  }
+  return true;
+}
+
+export function selectFeaturedOffers(offers: TravelOffer[], maxCount = 3): TravelOffer[] {
+  const valid = offers
+    .filter((o) => isOfferCurrentlyValid(o))
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+  const picked: TravelOffer[] = [];
+  const usedIds = new Set<string>();
+  const usedCategories = new Set<ServiceOfferCategory>();
+
+  // Pass 1: diversify across distinct service categories first
+  for (const offer of valid) {
+    if (picked.length >= maxCount) break;
+    const cat = inferOfferServiceCategory(offer);
+    if (!usedCategories.has(cat)) {
+      picked.push(offer);
+      usedIds.add(offer.id);
+      usedCategories.add(cat);
+    }
+  }
+
+  // Pass 2: fill remaining slots only if fewer than maxCount distinct categories exist
+  if (picked.length < maxCount) {
+    for (const offer of valid) {
+      if (picked.length >= maxCount) break;
+      if (!usedIds.has(offer.id)) {
+        picked.push(offer);
+        usedIds.add(offer.id);
+      }
+    }
+  }
+
+  return picked;
+}
+
+// Clean production catalog: no fabricated/demo offers or destinations by default.
+// Published offers and destinations come solely from Firestore via Admin Console.
+export const DEFAULT_OFFERS: TravelOffer[] = [];
+
+export const DEFAULT_DESTINATIONS: Destination[] = [];
 
 export const DEFAULT_SITE_IMAGES: SiteImage[] = [
   {
@@ -782,10 +766,10 @@ export const FAQ_ITEMS: FaqItem[] = [
 export const BOOKING_STATUS_ORDER: BookingStatus[] = [
   'new',
   'reviewing',
-  'in_progress',
-  'awaiting_info',
+  'contacted',
+  'confirmed',
   'completed',
-  'rejected',
+  'cancelled',
 ];
 
 export const BOOKING_STATUS_META: Record<
@@ -793,29 +777,43 @@ export const BOOKING_STATUS_META: Record<
   { ar: string; en: string; badgeCls: string; descAr: string; descEn: string }
 > = {
   new: {
-    ar: 'تم استلام الطلب',
-    en: 'Order Received',
+    ar: 'جديد',
+    en: 'New',
     badgeCls: 'text-[#8B691E] bg-[#FAF5E8] border-[#C9982D]/45',
-    descAr: 'وصل طلبك إلى نظام المسار بنجاح وهو بانتظار المراجعة الأولية من المستشار المختص.',
-    descEn: 'Your request has been received and is queued for initial advisor review.',
+    descAr: 'تم استلام طلبك بنجاح وهو بانتظار المراجعة الأولية من فريق المسار.',
+    descEn: 'Your request has been received and is awaiting initial team review.',
   },
   reviewing: {
     ar: 'قيد المراجعة',
     en: 'Under Review',
     badgeCls: 'text-[#050505] bg-amber-50 border-[#C9982D]/60',
-    descAr: 'يقوم فريقنا حالياً بمراجعة تفاصيل الطلب والتحقق من المسار أو البرنامج المطلوب.',
-    descEn: 'Our specialists are currently reviewing your details and requirements.',
+    descAr: 'يقوم مستشارونا حالياً بمراجعة تفاصيل الطلب والتحقق من التوافر والمتطلبات.',
+    descEn: 'Our advisors are currently reviewing your request details and availability.',
+  },
+  contacted: {
+    ar: 'تم التواصل',
+    en: 'Contacted',
+    badgeCls: 'text-[#050505] bg-neutral-100 border-[#C9982D]/50',
+    descAr: 'تم التواصل مع العميل لمناقشة التفاصيل أو استكمال المستندات وتوضيح الخيارات المتاحة.',
+    descEn: 'Our team has contacted the customer regarding options or documentation.',
+  },
+  confirmed: {
+    ar: 'مؤكد',
+    en: 'Confirmed',
+    badgeCls: 'text-[#EDD5A4] bg-[#141414] border-[#C9982D]',
+    descAr: 'تم اعتماد تفاصيل الترتيب والحجز بعد التأكد من التوافر الفعلي والتوافق مع العميل.',
+    descEn: 'Request arrangements have been verified and confirmed with the traveler.',
   },
   in_progress: {
-    ar: 'جارٍ معالجة الطلب',
-    en: 'Processing',
+    ar: 'قيد التنفيذ',
+    en: 'In Progress',
     badgeCls: 'text-[#050505] bg-neutral-100 border-neutral-300',
-    descAr: 'الطلب قيد التنفيذ والتنسيق الفعلي للتوافر والمواعيد مع مزودي الخدمة.',
-    descEn: 'Your request is actively being processed and coordinated.',
+    descAr: 'الطلب قيد المعالجة والتنسيق الفعلي.',
+    descEn: 'Your request is actively being processed.',
   },
   awaiting_info: {
     ar: 'بانتظار استكمال البيانات',
-    en: 'Awaiting Additional Info',
+    en: 'Awaiting Info',
     badgeCls: 'text-amber-900 bg-amber-100/80 border-amber-300',
     descAr: 'نحتاج إلى تأكيد أو استكمال بعض البيانات الإضافية لإتمام الإجراء.',
     descEn: 'Additional details or document clarification is needed to proceed.',
@@ -824,21 +822,21 @@ export const BOOKING_STATUS_META: Record<
     ar: 'مكتمل',
     en: 'Completed',
     badgeCls: 'text-[#EDD5A4] bg-[#050505] border-[#C9982D]',
-    descAr: 'تم استكمال معالجة الطلب وإغلاقه بنجاح. نسعد بخدمتك دائماً.',
-    descEn: 'Your request has been completed successfully.',
+    descAr: 'تم إتمام الخدمة وإغلاق الطلب بنجاح. نسعد بخدمتك دائماً.',
+    descEn: 'Your service has been completed successfully.',
   },
   rejected: {
-    ar: 'مرفوض',
-    en: 'Rejected / Declined',
+    ar: 'معتذر عنه',
+    en: 'Declined',
     badgeCls: 'text-red-800 bg-red-50 border-red-200',
-    descAr: 'تعذر إتمام هذا الطلب، ويمكنك مراجعة السبب الموضح أو التواصل معنا عبر الواتساب.',
-    descEn: 'This request could not be fulfilled. Please check the reason note or contact us.',
+    descAr: 'تعذر إتمام هذا الطلب، ويمكنك مراجعة الملاحظة أو التواصل معنا عبر الواتساب.',
+    descEn: 'This request could not be fulfilled. Please check the note or contact us.',
   },
   cancelled: {
     ar: 'ملغي',
     en: 'Cancelled',
     badgeCls: 'text-neutral-600 bg-neutral-100 border-neutral-200',
-    descAr: 'تم إلغاء الطلب بناءً على طلب العميل أو عدم التأكيد.',
+    descAr: 'تم إلغاء الطلب بناءً على طلب العميل أو عدم الاستكمال.',
     descEn: 'Request was cancelled.',
   },
 };
@@ -888,3 +886,42 @@ export const COUNTRY_DIAL_CODES = [
   { code: '+44', labelAr: 'المملكة المتحدة (+44)', labelEn: 'UK (+44)' },
   { code: '+1', labelAr: 'الولايات المتحدة (+1)', labelEn: 'USA (+1)' },
 ];
+
+export const DEFAULT_AI_ASSISTANT_SETTINGS: import('../types').AiAssistantSettings = {
+  enabled: true,
+  assistantNameAr: 'مساعد المسار الذكي',
+  assistantNameEn: 'Al Masar Smart Assistant',
+  taglineAr: 'معك في كل خطوة نحو رحلتك.',
+  taglineEn: 'With you every step toward your journey.',
+  welcomeMessageAr:
+    'مرحباً بك في المسار 🤍\nأنا مساعد المسار الذكي، هنا لمساعدتك في اكتشاف خدمات الحج والعمرة والزيارات والرحلات والعروض المتاحة. كيف يمكنني خدمتك اليوم؟',
+  welcomeMessageEn:
+    'Welcome to Al Masar 🤍\nI am the Al Masar Smart Assistant, here to help you explore our Hajj, Umrah, visa, flight, international transport services, and available offers. How may I assist you today?',
+  personaAr:
+    'موظف خدمة عملاء سعودي ويمني خبير ولبق في شركة المسار للسفريات وخدمات الحج والعمرة، يجيب بدقة ووضوح واختصار بالاعتماد الحصري على بيانات الموقع الفعلية دون مبالغة أو وعود غير مؤكدة.',
+  personaEn:
+    'Courteous, clear, and knowledgeable customer care advisor for Al Masar Travel & Hajj Services, grounded strictly in verified live catalog data without unverified promises.',
+  approvedNotesAr: '',
+  approvedNotesEn: '',
+  allowedCategories: [
+    'hajj-umrah-visas',
+    'flight-tickets',
+    'international-transport',
+    'special-approvals',
+  ],
+  voiceEnabled: true,
+  ttsEnabled: true,
+  ttsVoice: 'Zephyr',
+  autoSpeakResponses: false,
+  maxTurnsPerSession: 24,
+};
+
+export const AI_STARTER_PROMPTS = [
+  { ar: 'اكتشف خدماتنا', en: 'Explore Services' },
+  { ar: 'عروض العمرة', en: 'Umrah Offers' },
+  { ar: 'خدمات الحج', en: 'Hajj Services' },
+  { ar: 'الزيارات والرحلات', en: 'Visas & Flights' },
+  { ar: 'كيف أحجز؟', en: 'How to Book?' },
+  { ar: 'تواصل مع الإدارة', en: 'Contact Team' },
+] as const;
+
