@@ -1,4 +1,5 @@
 import type {
+  AiAssistantSettings,
   BookingStatus,
   Destination,
   FaqItem,
@@ -11,7 +12,7 @@ import type {
   SiteSettings,
   TravelOffer,
   TravelService,
-} from '../types';
+} from '../types.js';
 
 export const GENERATED_IMAGES = {
   heroMakkah: '/src/assets/images/hero_makkah_haram_1796555503914.jpg',
@@ -887,7 +888,7 @@ export const COUNTRY_DIAL_CODES = [
   { code: '+1', labelAr: 'الولايات المتحدة (+1)', labelEn: 'USA (+1)' },
 ];
 
-export const DEFAULT_AI_ASSISTANT_SETTINGS: import('../types').AiAssistantSettings = {
+export const DEFAULT_AI_ASSISTANT_SETTINGS: AiAssistantSettings = {
   enabled: true,
   assistantNameAr: 'مساعد المسار الذكي',
   assistantNameEn: 'Al Masar Smart Assistant',

@@ -5,25 +5,25 @@ import {
   OFFER_CATEGORY_LABEL_MAP,
   getOfferBookingServiceType,
   inferOfferServiceCategory,
-} from '../src/data/defaults';
+} from '../src/data/defaults.js';
 import type {
   AiBookingDraft,
   AiVerifiedCard,
   Language,
   ServiceBookingType,
   TtsVoiceName,
-} from '../src/types';
+} from '../src/types.js';
 import {
   buildTargetedCatalogContext,
   getPublicCatalogSnapshot,
   normalizeSearchText,
   type PublicCatalogSnapshot,
-} from './aiCatalogServer';
+} from './aiCatalogServer.js';
 import {
   containsUnsafeMarkup,
   pruneSlidingWindow,
   recordServerEvent,
-} from './securityCore';
+} from './securityCore.js';
 
 export interface ChatTurnInput {
   role: 'user' | 'assistant';
@@ -103,6 +103,28 @@ function getAiClients(): { ai: GoogleGenAI; ttsAi: GoogleGenAI } | null {
     });
   }
   return { ai: sharedAi, ttsAi: sharedTtsAi };
+}
+
+export async function getAiHealthStatus(runtime: 'express' | 'vercel'): Promise<ChatEndpointResult> {
+  const configured = Boolean(resolveGeminiApiKey());
+  let assistantEnabled = true;
+  try {
+    const snapshot = await getPublicCatalogSnapshot();
+    assistantEnabled = Boolean(snapshot.aiSettings.enabled);
+  } catch {
+    assistantEnabled = true;
+  }
+  return {
+    status: configured ? 200 : 503,
+    body: {
+      ok: configured,
+      configured,
+      assistantEnabled,
+      runtime,
+      model: 'gemini-4-hydrogen',
+      timestamp: new Date().toISOString(),
+    },
+  };
 }
 
 function buildRefusalMessage(lang: Language): { ar: string; en: string } {
@@ -273,38 +295,138 @@ export function evaluatePromptScopeAndSafety(rawText: string): {
   return { allowed: true };
 }
 
-function classifyGeminiUpstreamError(err: unknown): {
+function extractUpstreamStatus(err: unknown): number | undefined {
+  if (err && typeof err === 'object' && 'status' in err) {
+    const st = Number((err as { status?: unknown }).status);
+    if (Number.isFinite(st) && st >= 100 && st < 600) return st;
+  }
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const match = /\b(400|401|403|404|408|429|500|502|503|504)\b/.exec(msg);
+  return match ? Number(match[1]) : undefined;
+}
+
+function isTransientUpstreamError(err: unknown): boolean {
+  const status = extractUpstreamStatus(err);
+  if (status && [408, 500, 502, 503, 504].includes(status)) return true;
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('unavailable') ||
+    msg.includes('empty_model_response') ||
+    msg.includes('empty_audio_response')
+  );
+}
+
+async function withTransientRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!isTransientUpstreamError(err)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    return await fn();
+  }
+}
+
+function stripMarkdownJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('```')) {
+    return trimmed
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+  }
+  return trimmed;
+}
+
+function classifyGeminiUpstreamError(
+  err: unknown,
+  action: 'chat' | 'transcribe' | 'speak'
+): {
   status: number;
   code: string;
+  upstreamStatus?: number;
   messageAr: string;
   messageEn: string;
 } {
-  const errMsg = err instanceof Error ? err.message : String(err || '');
-  const lower = errMsg.toLowerCase();
+  const upstreamStatus = extractUpstreamStatus(err);
+  const rawMsg = err instanceof Error ? err.message : String(err || '');
+  const redactedMsg = rawMsg.replace(/AIza[0-9A-Za-z\-_]{10,}/g, '[REDACTED]').slice(0, 320);
+  const lower = redactedMsg.toLowerCase();
 
-  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
+  console.error(`[AlMasar AI Upstream Error] (${action})`, {
+    upstreamStatus: upstreamStatus ?? null,
+    message: redactedMsg,
+  });
+
+  if (
+    upstreamStatus === 429 ||
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota')
+  ) {
     return {
       status: 429,
       code: 'QUOTA_EXCEEDED',
+      upstreamStatus: upstreamStatus ?? 429,
       messageAr:
         'الخدمة تشهد ضغطاً مؤقتاً أو تم بلوغ حد الاستخدام الحالي للذكاء الاصطناعي. يرجى المحاولة بعد قليل أو التواصل مباشرة عبر الواتساب.',
       messageEn:
         'AI request quota is temporarily reached. Please try again shortly or reach our advisors on WhatsApp.',
     };
   }
-  if (lower.includes('401') || lower.includes('403') || lower.includes('api_key') || lower.includes('permission')) {
+  if (
+    upstreamStatus === 401 ||
+    upstreamStatus === 403 ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('permission') ||
+    lower.includes('unauthenticated')
+  ) {
     return {
       status: 503,
       code: 'AI_KEY_INVALID',
+      upstreamStatus: upstreamStatus ?? 403,
       messageAr:
-        'تعذر التحقق من صلاحية اتصال الذكاء الاصطناعي حالياً. يمكنك استخدام نموذج الحجز أو التواصل عبر الواتساب مباشرة.',
+        'تعذر التحقق من صلاحية مفتاح الذكاء الاصطناعي (GEMINI_API_KEY) على الخادم حالياً. يمكنك استخدام نموذج الحجز أو التواصل عبر الواتساب مباشرة.',
       messageEn:
-        'AI service authentication is unavailable right now. Please use our booking portal or WhatsApp directly.',
+        'Server Gemini API key could not be authenticated right now. Please check GEMINI_API_KEY configuration or contact us on WhatsApp.',
+    };
+  }
+  if (upstreamStatus === 404 || lower.includes('not_found') || lower.includes('is not found for api version')) {
+    return {
+      status: 502,
+      code: 'AI_MODEL_UNAVAILABLE',
+      upstreamStatus: upstreamStatus ?? 404,
+      messageAr:
+        'نموذج الذكاء الاصطناعي المطلوب غير متاح حالياً في هذه المنطقة أو النسخة. يرجى المحاولة لاحقاً أو التواصل عبر الواتساب.',
+      messageEn:
+        'The requested AI model endpoint returned 404 Not Found. Please retry shortly or contact Al Masar via WhatsApp.',
+    };
+  }
+  if (
+    upstreamStatus === 408 ||
+    upstreamStatus === 504 ||
+    lower.includes('timeout') ||
+    lower.includes('etimedout') ||
+    lower.includes('fetch failed')
+  ) {
+    return {
+      status: 504,
+      code: 'AI_UPSTREAM_TIMEOUT',
+      upstreamStatus: upstreamStatus ?? 504,
+      messageAr:
+        'انتهت مهلة الاتصال بخدمة الذكاء الاصطناعي. يرجى إعادة المحاولة أو التواصل مباشرة عبر الواتساب.',
+      messageEn:
+        'Connection to the AI service timed out. Please retry or contact us via WhatsApp.',
     };
   }
   return {
     status: 502,
     code: 'AI_UPSTREAM_ERROR',
+    upstreamStatus,
     messageAr:
       'حدث تعذر مؤقت أثناء الاتصال بخدمة المساعد الذكي. يرجى إعادة المحاولة أو التواصل مع فريق المسار عبر الواتساب.',
     messageEn:
@@ -632,18 +754,20 @@ export async function handleAiChatRequest(
   ];
 
   try {
-    const response = await clients.ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: CHAT_RESPONSE_SCHEMA,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      },
-    });
+    const response = await withTransientRetry(() =>
+      clients.ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: CHAT_RESPONSE_SCHEMA,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      })
+    );
 
-    const rawOutput = (response.text || '').trim();
+    const rawOutput = stripMarkdownJsonFence(response.text || '');
     if (!rawOutput) {
       throw new Error('EMPTY_MODEL_RESPONSE');
     }
@@ -730,12 +854,13 @@ export async function handleAiChatRequest(
       },
     };
   } catch (err) {
-    const classified = classifyGeminiUpstreamError(err);
+    const classified = classifyGeminiUpstreamError(err, 'chat');
     return {
       status: classified.status,
       body: {
         ok: false,
         code: classified.code,
+        upstreamStatus: classified.upstreamStatus,
         messageAr: classified.messageAr,
         messageEn: classified.messageEn,
       },
@@ -818,22 +943,24 @@ export async function handleAiTranscribeRequest(
   }
 
   try {
-    const response = await clients.ai.models.generateContent({
-      model: 'gemini-3.5-transcribe',
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType,
-              data: audioBase64,
+    const response = await withTransientRetry(() =>
+      clients.ai.models.generateContent({
+        model: 'gemini-3.5-transcribe',
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: audioBase64,
+              },
             },
-          },
-          {
-            text: 'Transcribe this spoken Arabic (Saudi/Yemeni/Gulf/Modern Standard Arabic) or English travel customer inquiry verbatim. Return ONLY the clean spoken transcript text without commentary or quotes. If there is no intelligible speech, return literally: __NO_SPEECH__',
-          },
-        ],
-      },
-    });
+            {
+              text: 'Transcribe this spoken Arabic (Saudi/Yemeni/Gulf/Modern Standard Arabic) or English travel customer inquiry verbatim. Return ONLY the clean spoken transcript text without commentary or quotes. If there is no intelligible speech, return literally: __NO_SPEECH__',
+            },
+          ],
+        },
+      })
+    );
 
     const transcript = (response.text || '').trim();
     if (!transcript || transcript === '__NO_SPEECH__') {
@@ -856,12 +983,13 @@ export async function handleAiTranscribeRequest(
       },
     };
   } catch (err) {
-    const classified = classifyGeminiUpstreamError(err);
+    const classified = classifyGeminiUpstreamError(err, 'transcribe');
     return {
       status: classified.status,
       body: {
         ok: false,
         code: classified.code,
+        upstreamStatus: classified.upstreamStatus,
         messageAr: classified.messageAr,
         messageEn: classified.messageEn,
       },
@@ -943,30 +1071,32 @@ export async function handleAiSpeakRequest(
     : snapshot.aiSettings.ttsVoice || 'Zephyr';
 
   try {
-    const response = await clients.ttsAi.models.generateContent({
-      model: 'gemini-3.8-flash-lite-tts',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: cleanText,
-              speechMetadata: {
-                style: 'Warm, articulate, courteous Arabic & English luxury travel concierge',
+    const response = await withTransientRetry(() =>
+      clients.ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: cleanText,
+                speechMetadata: {
+                  style: 'Warm, articulate, courteous Arabic & English luxury travel concierge',
+                },
               },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
             },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
           },
         },
-      },
-    });
+      })
+    );
 
     const audioBase64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
     if (!audioBase64) {
@@ -982,12 +1112,13 @@ export async function handleAiSpeakRequest(
       },
     };
   } catch (err) {
-    const classified = classifyGeminiUpstreamError(err);
+    const classified = classifyGeminiUpstreamError(err, 'speak');
     return {
       status: classified.status,
       body: {
         ok: false,
         code: classified.code,
+        upstreamStatus: classified.upstreamStatus,
         messageAr: classified.messageAr,
         messageEn: classified.messageEn,
       },

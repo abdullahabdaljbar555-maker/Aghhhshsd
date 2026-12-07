@@ -10,7 +10,7 @@ import {
   inferCategoryForService,
   inferOfferServiceCategory,
   isOfferCurrentlyValid,
-} from '../src/data/defaults';
+} from '../src/data/defaults.js';
 import type {
   AiAssistantSettings,
   Destination,
@@ -20,7 +20,7 @@ import type {
   SiteSettings,
   TravelOffer,
   TravelService,
-} from '../src/types';
+} from '../src/types.js';
 
 export interface PublicCatalogSnapshot {
   fetchedAt: number;

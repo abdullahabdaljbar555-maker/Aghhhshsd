@@ -80,7 +80,8 @@ export const SECURITY_HEADERS: Record<string, string> = {
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob:",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com",
+    "connect-src 'self' https://*.googleapis.com https://fonts.gstatic.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com",
+    "worker-src 'self' blob:",
     "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
     "object-src 'none'",
     "base-uri 'self'",
@@ -211,6 +212,7 @@ export function validatePostOrigin(
   if (origin) {
     try {
       const originHost = new URL(origin).host.toLowerCase();
+      const originHostname = new URL(origin).hostname.toLowerCase();
       const requestHost = readHeader(headers, 'host').toLowerCase();
       const forwardedHost = readHeader(headers, 'x-forwarded-host').split(',')[0].trim().toLowerCase();
       const appUrlHost = process.env.APP_URL ? new URL(process.env.APP_URL).host.toLowerCase() : '';
@@ -228,10 +230,18 @@ export function validatePostOrigin(
           'sar-travel.vercel.app',
           `localhost:${port}`,
           `127.0.0.1:${port}`,
+          'localhost:3000',
+          '127.0.0.1:3000',
         ].filter(Boolean)
       );
 
-      if (!allowedHosts.has(originHost)) {
+      const isTrustedHostingDomain =
+        originHostname.endsWith('.vercel.app') ||
+        originHostname.endsWith('.run.app') ||
+        originHostname === 'localhost' ||
+        originHostname === '127.0.0.1';
+
+      if (!allowedHosts.has(originHost) && !isTrustedHostingDomain) {
         recordServerEvent(
           'csrf_blocked',
           'critical',

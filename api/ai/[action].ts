@@ -1,14 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  getAiHealthStatus,
   handleAiChatRequest,
   handleAiSpeakRequest,
   handleAiTranscribeRequest,
-} from '../../lib/aiAssistantServer';
+} from '../../lib/aiAssistantServer.js';
 import {
   SECURITY_HEADERS,
   getClientIpFromHeaders,
   validatePostOrigin,
-} from '../../lib/securityCore';
+} from '../../lib/securityCore.js';
 
 interface ServerlessReq extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;
@@ -78,30 +79,42 @@ async function readJsonBody(
 export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   applyHeaders(res);
 
-  const actionParam = Array.isArray(req.query?.action)
-    ? req.query?.action[0]
-    : req.query?.action || (req.url || '').split('?')[0].split('/').pop() || '';
-
-  if (req.method !== 'POST') {
-    sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
-    return;
-  }
-
-  const originCheck = validatePostOrigin(req.headers, `/api/ai/${actionParam}`);
-  if (!originCheck.ok) {
-    sendJson(res, originCheck.status, {
-      ok: false,
-      code: originCheck.code,
-      messageAr: originCheck.messageAr,
-      messageEn: originCheck.messageEn,
-    });
-    return;
-  }
-
-  const ip = getClientIpFromHeaders(req.headers, req.socket?.remoteAddress);
-  const maxBodyBytes = actionParam === 'transcribe' ? 3_800_000 : 36_000;
-
   try {
+    const actionParam = Array.isArray(req.query?.action)
+      ? req.query?.action[0]
+      : req.query?.action || (req.url || '').split('?')[0].split('/').pop() || '';
+
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
+    if (req.method === 'GET' && actionParam === 'health') {
+      const health = await getAiHealthStatus('vercel');
+      sendJson(res, health.status, health.body);
+      return;
+    }
+
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
+      return;
+    }
+
+    const originCheck = validatePostOrigin(req.headers, `/api/ai/${actionParam}`);
+    if (!originCheck.ok) {
+      sendJson(res, originCheck.status, {
+        ok: false,
+        code: originCheck.code,
+        messageAr: originCheck.messageAr,
+        messageEn: originCheck.messageEn,
+      });
+      return;
+    }
+
+    const ip = getClientIpFromHeaders(req.headers, req.socket?.remoteAddress);
+    const maxBodyBytes = actionParam === 'transcribe' ? 3_800_000 : 36_000;
+
     const body = await readJsonBody(req, maxBodyBytes);
     if (!body) {
       sendJson(res, 400, { ok: false, code: 'INVALID_JSON' });
@@ -130,6 +143,12 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
       sendJson(res, 413, { ok: false, code: 'PAYLOAD_TOO_LARGE' });
       return;
     }
-    sendJson(res, 400, { ok: false, code: 'INVALID_REQUEST' });
+    console.error('[AlMasar AI Serverless Error]', err instanceof Error ? err.message : String(err));
+    sendJson(res, 500, {
+      ok: false,
+      code: 'INTERNAL_SERVER_ERROR',
+      messageAr: 'حدث خطأ داخلي في خادم المساعد الذكي. يرجى إعادة المحاولة.',
+      messageEn: 'Internal AI server error. Please try again.',
+    });
   }
 }

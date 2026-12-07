@@ -8,7 +8,7 @@ import {
   validatePostOrigin,
   verifyAdminBearerToken,
   verifySubmissionPayload,
-} from '../../lib/securityCore';
+} from '../../lib/securityCore.js';
 
 interface ServerlessReq extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;
@@ -72,59 +72,70 @@ async function readJsonBody(req: ServerlessReq): Promise<Record<string, unknown>
 export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   applyHeaders(res);
 
-  const actionParam = Array.isArray(req.query?.action)
-    ? req.query?.action[0]
-    : req.query?.action || (req.url || '').split('?')[0].split('/').pop() || '';
-
-  const ip = getClientIpFromHeaders(req.headers, req.socket?.remoteAddress);
-
-  if (req.method === 'GET' && actionParam === 'challenge') {
-    const result = issueChallengeResponse(ip);
-    sendJson(res, result.status, result.body);
-    return;
-  }
-
-  if (req.method === 'POST' && actionParam === 'verify-submission') {
-    const originCheck = validatePostOrigin(req.headers, '/api/security/verify-submission');
-    if (!originCheck.ok) {
-      sendJson(res, originCheck.status, {
-        ok: false,
-        code: originCheck.code,
-        messageAr: originCheck.messageAr,
-        messageEn: originCheck.messageEn,
-      });
+  try {
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
       return;
     }
 
-    try {
-      const parsedBody = await readJsonBody(req);
-      if (!parsedBody) {
-        sendJson(res, 400, { ok: false, code: 'INVALID_JSON' });
-        return;
-      }
-      const result = verifySubmissionPayload(ip, parsedBody);
+    const actionParam = Array.isArray(req.query?.action)
+      ? req.query?.action[0]
+      : req.query?.action || (req.url || '').split('?')[0].split('/').pop() || '';
+
+    const ip = getClientIpFromHeaders(req.headers, req.socket?.remoteAddress);
+
+    if (req.method === 'GET' && actionParam === 'challenge') {
+      const result = issueChallengeResponse(ip);
       sendJson(res, result.status, result.body);
       return;
-    } catch (err) {
-      if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
-        sendJson(res, 413, { ok: false, code: 'PAYLOAD_TOO_LARGE' });
+    }
+
+    if (req.method === 'POST' && actionParam === 'verify-submission') {
+      const originCheck = validatePostOrigin(req.headers, '/api/security/verify-submission');
+      if (!originCheck.ok) {
+        sendJson(res, originCheck.status, {
+          ok: false,
+          code: originCheck.code,
+          messageAr: originCheck.messageAr,
+          messageEn: originCheck.messageEn,
+        });
         return;
       }
-      sendJson(res, 400, { ok: false, code: 'INVALID_REQUEST' });
+
+      try {
+        const parsedBody = await readJsonBody(req);
+        if (!parsedBody) {
+          sendJson(res, 400, { ok: false, code: 'INVALID_JSON' });
+          return;
+        }
+        const result = verifySubmissionPayload(ip, parsedBody);
+        sendJson(res, result.status, result.body);
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
+          sendJson(res, 413, { ok: false, code: 'PAYLOAD_TOO_LARGE' });
+          return;
+        }
+        sendJson(res, 400, { ok: false, code: 'INVALID_REQUEST' });
+        return;
+      }
+    }
+
+    if (req.method === 'GET' && actionParam === 'status') {
+      const authHeader = readHeader(req.headers, 'authorization');
+      const authResult = await verifyAdminBearerToken(authHeader);
+      if (!authResult.ok) {
+        sendJson(res, authResult.status, { ok: false, code: authResult.code });
+        return;
+      }
+      sendJson(res, 200, buildSecurityStatusPayload(true));
       return;
     }
-  }
 
-  if (req.method === 'GET' && actionParam === 'status') {
-    const authHeader = readHeader(req.headers, 'authorization');
-    const authResult = await verifyAdminBearerToken(authHeader);
-    if (!authResult.ok) {
-      sendJson(res, authResult.status, { ok: false, code: authResult.code });
-      return;
-    }
-    sendJson(res, 200, buildSecurityStatusPayload(true));
-    return;
+    sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+  } catch (err) {
+    console.error('[AlMasar Security Serverless Error]', err instanceof Error ? err.message : String(err));
+    sendJson(res, 500, { ok: false, code: 'INTERNAL_SERVER_ERROR' });
   }
-
-  sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
 }

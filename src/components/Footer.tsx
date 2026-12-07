@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUp, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { ArrowUp, Download, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { OFFICIAL_CONTACTS, SERVICE_CATEGORIES } from '../data/defaults';
 import { TRANSLATIONS } from '../i18n/translations';
 import { BrandLogo } from './BrandLogo';
@@ -13,9 +13,17 @@ interface FooterProps {
   settings: SiteSettings;
   services: TravelService[];
   onNavigate: (path: string) => void;
+  showInstallApp?: boolean;
+  onOpenInstall?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) => {
+export const Footer: React.FC<FooterProps> = ({
+  lang,
+  settings,
+  onNavigate,
+  showInstallApp = false,
+  onOpenInstall,
+}) => {
   const t = TRANSLATIONS[lang];
   const companyName = lang === 'ar' ? settings.companyNameAr : settings.companyNameEn;
   const address = lang === 'ar' ? settings.addressAr : settings.addressEn;
@@ -71,6 +79,19 @@ export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) =>
                 ))}
               </div>
             )}
+
+            {showInstallApp && onOpenInstall && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={onOpenInstall}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0E0E0E] border border-[#C9982D]/60 hover:bg-[#C9982D] text-[#EDD5A4] hover:text-[#050505] text-xs font-bold transition-colors"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>{lang === 'ar' ? 'تثبيت تطبيق المسار' : 'Install Al Masar App'}</span>
+                </button>
+              </div>
+            )}
           </StaggerItem>
 
           {/* Quick Links */}
@@ -84,6 +105,7 @@ export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) =>
                 { path: '/offers', label: t.nav.offers },
                 { path: '/destinations', label: t.nav.destinations },
                 { path: '/track-order', label: t.nav.trackOrder },
+                { path: '/assistant', label: t.nav.assistant },
                 { path: '/about', label: t.nav.about },
                 { path: '/booking', label: t.nav.bookNow },
               ].map((link) => (

@@ -17,15 +17,22 @@ import {
   fetchAiAssistantSettings,
   fetchSiteSettings,
 } from './services/firestoreService';
-import { AlMasarAiAssistant } from './components/AlMasarAiAssistant';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingActions } from './components/FloatingActions';
 import { Footer } from './components/Footer';
 import { PageTransitionWrapper } from './components/MotionPrimitives';
 import { Navbar } from './components/Navbar';
+import {
+  OfflineIndicator,
+  PWAInstallModal,
+  PWAWelcomeBanner,
+  StandaloneSplash,
+} from './components/PWAInstallUI';
 import { SearchModal } from './components/SearchModal';
 import { ToastContainer, type ToastMessage } from './components/Toast';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import { AboutPage } from './pages/AboutPage';
+import { AssistantPage } from './pages/AssistantPage';
 import { BookingPage } from './pages/BookingPage';
 import { ContactPage } from './pages/ContactPage';
 import { DestinationsPage } from './pages/DestinationsPage';
@@ -92,6 +99,36 @@ export default function App() {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>(FAQ_ITEMS);
   const [aiSettings, setAiSettings] = useState<AiAssistantSettings>(DEFAULT_AI_ASSISTANT_SETTINGS);
+
+  const { canPromptNative, isInstalled, isOnline, platform, install } = usePWAInstall();
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [welcomeBannerDismissed, setWelcomeBannerDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('almasar_pwa_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [welcomeBannerReady, setWelcomeBannerReady] = useState(false);
+
+  useEffect(() => {
+    if (isInstalled || welcomeBannerDismissed) {
+      setWelcomeBannerReady(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setWelcomeBannerReady(true), 3600);
+    return () => window.clearTimeout(timer);
+  }, [isInstalled, welcomeBannerDismissed]);
+
+  const dismissWelcomeBanner = useCallback(() => {
+    setWelcomeBannerDismissed(true);
+    setWelcomeBannerReady(false);
+    try {
+      sessionStorage.setItem('almasar_pwa_banner_dismissed', '1');
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
 
   const pushToast = useCallback((type: 'success' | 'error', text: string) => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -341,6 +378,18 @@ export default function App() {
         />
       );
     }
+    if (currentPath === '/assistant' || currentPath.startsWith('/assistant/')) {
+      return (
+        <AssistantPage
+          lang={lang}
+          aiSettings={aiSettings}
+          siteSettings={settings}
+          onNavigate={navigate}
+          onBookWithPrefill={handleBookWithPrefill}
+          onToast={pushToast}
+        />
+      );
+    }
     if (currentPath === '/faq') {
       return (
         <Suspense fallback={<RouteFallback lang={lang} />}>
@@ -379,15 +428,24 @@ export default function App() {
     );
   };
 
+  const isAssistantRoute =
+    currentPath === '/assistant' || currentPath.startsWith('/assistant/');
+  const showInstallBanner =
+    welcomeBannerReady && !isInstalled && !welcomeBannerDismissed && !installModalOpen && !isAssistantRoute;
+
   return (
     <ErrorBoundary>
       <div className="min-h-screen flex flex-col bg-[#FAFAFA] text-[#111111]">
+        <StandaloneSplash isInstalled={isInstalled} lang={lang} />
+
         <Navbar
           lang={lang}
           currentPath={currentPath}
           onNavigate={navigate}
           onToggleLang={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
           onOpenSearch={() => setSearchOpen(true)}
+          showInstallApp={!isInstalled}
+          onOpenInstall={() => setInstallModalOpen(true)}
         />
 
         <ToastContainer
@@ -401,22 +459,47 @@ export default function App() {
           </AnimatePresence>
         </main>
 
-        <Footer lang={lang} settings={settings} services={services} onNavigate={navigate} />
-
-        <FloatingActions
+        <Footer
           lang={lang}
           settings={settings}
+          services={services}
           onNavigate={navigate}
+          showInstallApp={!isInstalled}
+          onOpenInstall={() => setInstallModalOpen(true)}
         />
 
-        <AlMasarAiAssistant
+        {!isAssistantRoute && (
+          <FloatingActions
+            lang={lang}
+            settings={settings}
+            onNavigate={navigate}
+          />
+        )}
+
+        <PWAWelcomeBanner
+          visible={showInstallBanner}
           lang={lang}
-          aiSettings={aiSettings}
-          siteSettings={settings}
-          onNavigate={navigate}
-          onBookWithPrefill={handleBookWithPrefill}
+          canPromptNative={canPromptNative}
+          onOpenInstallModal={() => {
+            dismissWelcomeBanner();
+            setInstallModalOpen(true);
+          }}
+          onTriggerNativeInstall={install}
+          onDismiss={dismissWelcomeBanner}
+        />
+
+        <PWAInstallModal
+          isOpen={installModalOpen}
+          onClose={() => setInstallModalOpen(false)}
+          lang={lang}
+          canPromptNative={canPromptNative}
+          isInstalled={isInstalled}
+          platform={platform}
+          onTriggerNativeInstall={install}
           onToast={pushToast}
         />
+
+        <OfflineIndicator isOnline={isOnline} lang={lang} />
 
         <SearchModal
           isOpen={searchOpen}

@@ -17,7 +17,6 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AI_STARTER_PROMPTS,
   COUNTRY_DIAL_CODES,
@@ -43,8 +42,8 @@ import type {
   ServiceBookingType,
   SiteSettings,
 } from '../types';
-import { LUXURY_EASE } from './MotionPrimitives';
-import { SmartImage } from './SmartImage';
+import { BrandLogo } from '../components/BrandLogo';
+import { SmartImage } from '../components/SmartImage';
 
 interface ChatMessageItem {
   id: string;
@@ -57,7 +56,7 @@ interface ChatMessageItem {
   isWelcome?: boolean;
 }
 
-interface AlMasarAiAssistantProps {
+interface AssistantPageProps {
   lang: Language;
   aiSettings: AiAssistantSettings;
   siteSettings: SiteSettings;
@@ -65,37 +64,6 @@ interface AlMasarAiAssistantProps {
   onBookWithPrefill: (prefill: BookingPrefill) => void;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
-
-/**
- * Custom Al Masar Intelligent Assistant Emblem (inspired by Al Masar chevron & compass star).
- * Uses strictly luxury obsidian & warm champagne gold — zero generic AI sparkle icons.
- */
-export const AlMasarAiCrest: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
-  <svg
-    viewBox="0 0 36 36"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <circle cx="18" cy="18" r="16.5" stroke="#C9982D" strokeWidth="1.4" />
-    <path
-      d="M9 22.5V13.2L18 19.4L27 13.2V22.5"
-      stroke="#EDD5A4"
-      strokeWidth="2.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M12.5 11.2L18 15L23.5 11.2"
-      stroke="#C9982D"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <circle cx="18" cy="24.5" r="1.4" fill="#C9982D" />
-  </svg>
-);
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -116,7 +84,7 @@ function formatRecordingTimer(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
+export const AssistantPage: React.FC<AssistantPageProps> = ({
   lang,
   aiSettings,
   siteSettings,
@@ -124,26 +92,24 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
   onBookWithPrefill,
   onToast,
 }) => {
-  const prefersReduced = useReducedMotion();
   const cfg = useMemo(
     () => ({ ...DEFAULT_AI_ASSISTANT_SETTINGS, ...aiSettings }),
     [aiSettings]
   );
 
-  const [isOpen, setIsOpen] = useState(false);
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
 
-  // Booking summary & explicit submission confirmation state
+  // Booking summary & explicit user confirmation state
   const [bookingDraft, setBookingDraft] = useState<AiBookingDraft | undefined>(undefined);
   const [showBookingEditor, setShowBookingEditor] = useState(false);
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [submittedRefCode, setSubmittedRefCode] = useState<string | null>(null);
 
-  // Voice Input (MediaRecorder) state
+  // Voice input state
   const [micStatus, setMicStatus] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -152,14 +118,15 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
   const recordTimerRef = useRef<number | null>(null);
   const cancelRecordingRef = useRef(false);
 
-  // Voice Output (TTS) state & per-message WAV blob URL cache
+  // TTS output state & audio blob cache
   const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
   const [loadingTtsMsgId, setLoadingTtsMsgId] = useState<string | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlCacheRef = useRef<Map<string, string>>(new Map());
 
   const conversationStartedLoggedRef = useRef(false);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const threadContainerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const buildWelcomeMessage = useCallback(
     (): ChatMessageItem => ({
@@ -174,7 +141,6 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
 
   const [messages, setMessages] = useState<ChatMessageItem[]>(() => [buildWelcomeMessage()]);
 
-  // Sync welcome message text if language switches and no user messages yet
   useEffect(() => {
     setMessages((prev) => {
       if (prev.length === 1 && prev[0]?.isWelcome) {
@@ -185,10 +151,14 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
   }, [buildWelcomeMessage]);
 
   useEffect(() => {
-    if (isOpen) {
-      messagesEndRef.current?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth' });
+    const container = threadContainerRef.current;
+    if (container) {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
     }
-  }, [messages, isSending, isOpen, bookingDraft, submittedRefCode, prefersReduced]);
+  }, [messages, isSending, bookingDraft, submittedRefCode]);
 
   const stopActiveAudio = useCallback(() => {
     if (audioElRef.current) {
@@ -283,8 +253,8 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
         setPlayingMsgId(null);
         setBannerError(
           lang === 'en'
-            ? 'Browser blocked automatic audio playback. Press Play again.'
-            : 'يرجى الضغط على زر التشغيل للاستماع للرد الصوتي.'
+            ? 'Browser blocked automatic audio playback. Press Listen again.'
+            : 'يرجى الضغط على زر الاستماع لتشغيل الرد الصوتي.'
         );
       }
     },
@@ -294,7 +264,7 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
   const handleSendMessage = useCallback(
     async (textOverride?: string, viaVoice = false) => {
       const text = (textOverride ?? inputText).trim();
-      if (!text || isSending) return;
+      if (!text || isSending || !cfg.enabled) return;
 
       const userTurnCount = messages.filter((m) => m.role === 'user').length;
       if (userTurnCount >= (cfg.maxTurnsPerSession || 24)) {
@@ -311,8 +281,8 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
         void logAiAssistantEvent({
           eventType: 'conversation_started',
           severity: 'info',
-          summaryAr: 'بدء محادثة عميل جديدة مع مساعد المسار الذكي',
-          summaryEn: 'Visitor started a new Al Masar AI conversation',
+          summaryAr: 'بدء محادثة عميل جديدة في صفحة مساعد المسار الذكي',
+          summaryEn: 'Visitor started a new conversation in Al Masar AI page',
         });
       }
 
@@ -384,10 +354,12 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
 
       if (res.outOfScope) {
         void logAiAssistantEvent({
-          eventType: res.blockedReason === 'injection' || res.blockedReason === 'xss'
-            ? 'injection_blocked'
-            : 'off_topic_blocked',
-          severity: res.blockedReason === 'injection' || res.blockedReason === 'xss' ? 'critical' : 'warning',
+          eventType:
+            res.blockedReason === 'injection' || res.blockedReason === 'xss'
+              ? 'injection_blocked'
+              : 'off_topic_blocked',
+          severity:
+            res.blockedReason === 'injection' || res.blockedReason === 'xss' ? 'critical' : 'warning',
           summaryAr:
             res.blockedReason === 'injection' || res.blockedReason === 'xss'
               ? 'حظر محاولة حقن أو استعلام إداري غير مصرح به'
@@ -405,7 +377,7 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
             ? 'الرد على استفسار صوتي بنجاح'
             : 'الرد على استفسار عميل من بيانات المسار',
           summaryEn: viaVoice
-            ? 'Answered spoken Arabic customer inquiry'
+            ? 'Answered spoken customer inquiry'
             : 'Answered grounded Al Masar customer inquiry',
         });
       }
@@ -417,6 +389,7 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
     [
       bookingDraft,
       cfg.autoSpeakResponses,
+      cfg.enabled,
       cfg.maxTurnsPerSession,
       cfg.ttsEnabled,
       inputText,
@@ -428,11 +401,15 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
   );
 
   const handleStartRecording = async () => {
-    if (!cfg.voiceEnabled || micStatus !== 'idle') return;
+    if (!cfg.voiceEnabled || !cfg.enabled || micStatus !== 'idle') return;
     setBannerError(null);
     stopActiveAudio();
 
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
       setBannerError(
         lang === 'en'
           ? 'Your browser does not support audio recording. Please type your message.'
@@ -569,19 +546,7 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
     setBannerError(null);
     setExpandedCardId(null);
     setMessages([buildWelcomeMessage()]);
-  };
-
-  const handleEndConversation = () => {
-    stopActiveAudio();
-    handleCancelRecording();
-    onToast(
-      'success',
-      lang === 'en'
-        ? 'Conversation closed. We are always glad to assist you.'
-        : 'تم إنهاء المحادثة بنجاح. يسعدنا خدمتك في أي وقت.'
-    );
-    handleNewConversation();
-    setIsOpen(false);
+    inputRef.current?.focus();
   };
 
   const handleCopyText = async (msgId: string, text: string) => {
@@ -598,8 +563,10 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
     if (!bookingDraft || submittingBooking) return;
     const cleanName = (bookingDraft.fullName || '').trim();
     const cleanPhone = normalizeDigits(bookingDraft.phone || '').replace(/[^0-9\s\-]/g, '').trim();
-    const cleanOrigin = (bookingDraft.originCountry || '').trim() || (lang === 'ar' ? 'السعودية' : 'Saudi Arabia');
-    const cleanDest = (bookingDraft.destination || '').trim() || (lang === 'ar' ? 'مكة المكرمة' : 'Makkah');
+    const cleanOrigin =
+      (bookingDraft.originCountry || '').trim() || (lang === 'ar' ? 'السعودية' : 'Saudi Arabia');
+    const cleanDest =
+      (bookingDraft.destination || '').trim() || (lang === 'ar' ? 'مكة المكرمة' : 'Makkah');
     const cleanDate = normalizeDigits(bookingDraft.travelDate || '').trim();
     const validDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)
       ? cleanDate
@@ -650,8 +617,8 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
           role: 'assistant',
           text:
             lang === 'en'
-              ? `Your booking request has been received cleanly with Reference Code: ${refCode}.\n\nPlease note: this is a formal inquiry awaiting advisor verification of live availability—it is not an automatic ticket confirmation.`
-              : `تم استلام طلبك بنجاح ✅\nالرقم المرجعي لمتابعة الطلب: ${refCode}\n\nسيقوم فريق مستشاري المسار بمراجعة الطلب والتواصل معك لتأكيد التوافر الفعلي والأسعار المعتمدة (لا يُعد هذا تأكيداً نهائياً تلقائياً).`,
+              ? `Your booking request has been received with Reference Code: ${refCode}.\n\nPlease note: this is a formal inquiry awaiting advisor verification of live availability—it is not an automatic ticket confirmation.`
+              : `تم استلام طلبك بنجاح\nالرقم المرجعي لمتابعة الطلب: ${refCode}\n\nسيقوم فريق مستشاري المسار بمراجعة الطلب والتواصل معك لتأكيد التوافر الفعلي والأسعار المعتمدة (لا يُعد هذا تأكيداً نهائياً تلقائياً).`,
           recommendedAction: 'open_track',
         },
       ]);
@@ -670,155 +637,189 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
     }
   };
 
-  if (!cfg.enabled) {
-    return null;
-  }
-
   const ArrowDir = lang === 'ar' ? ArrowLeft : ArrowRight;
-  const launcherSideCls = lang === 'ar' ? 'right-5 items-start' : 'left-5 items-end';
+  const saudiWaDigits = (siteSettings.whatsappSaudi || '+966556053502').replace(/[^0-9]/g, '');
 
   return (
-    <>
-      {/* Floating Launcher (Opposite side of FloatingActions to guarantee zero overlap) */}
-      <AnimatePresence>
-        {!isOpen && (
-          <motion.div
-            initial={prefersReduced ? false : { opacity: 0, y: 16, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0, y: 12, scale: 0.94 }}
-            transition={{ duration: 0.25, ease: LUXURY_EASE }}
-            className={`fixed bottom-5 ${launcherSideCls} z-40`}
-          >
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="bg-[#FAFAFA] min-h-[calc(100vh-78px)] flex flex-col">
+      {/* Top Luxury Obsidian Identity Header with Official Original Al Masar Logo */}
+      <section className="bg-[#050505] text-white border-b border-[#C9982D]/30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            {/* Official transparent Al Masar logo — original colors & natural proportions, zero shadow/glow */}
+            <BrandLogo
+              size="lg"
+              surface="dark"
+              alt={
+                lang === 'en'
+                  ? siteSettings.companyNameEn || 'AL MASAR TRAVEL & HAJJ SERVICES'
+                  : siteSettings.companyNameAr || 'المسار للسفريات وخدمات الحج والعمرة'
+              }
+            />
+
+            <div className="hidden sm:block h-11 w-[1px] bg-white/15" aria-hidden="true" />
+
+            <div className="space-y-1">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EDD5A4] tracking-tight">
+                {lang === 'en'
+                  ? cfg.assistantNameEn || 'Al Masar Smart Assistant'
+                  : cfg.assistantNameAr || 'مساعد المسار الذكي'}
+              </h1>
+              <p className="text-sm sm:text-base text-neutral-200">
+                {lang === 'en'
+                  ? 'How can I help you today?'
+                  : 'كيف يمكنني مساعدتك اليوم؟'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => setIsOpen(true)}
-              aria-label={lang === 'en' ? cfg.assistantNameEn : cfg.assistantNameAr}
-              className="group flex items-center gap-2.5 h-12 px-3.5 sm:px-4 rounded-2xl bg-[#050505] hover:bg-[#111111] border border-[#C9982D] text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.75)] hover:shadow-[0_14px_34px_-6px_rgba(201,152,45,0.45)] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9982D]"
+              onClick={handleNewConversation}
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#111111] hover:bg-[#C9982D] text-[#EDD5A4] hover:text-[#050505] border border-[#C9982D]/60 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9982D]"
             >
-              <AlMasarAiCrest className="w-7 h-7 shrink-0 transition-transform duration-300 group-hover:scale-105" />
-              <div className="hidden sm:flex flex-col items-start text-start leading-tight">
-                <span className="font-display text-xs font-bold text-[#EDD5A4]">
-                  {lang === 'en' ? cfg.assistantNameEn : cfg.assistantNameAr}
-                </span>
-                <span className="text-[10px] text-neutral-300">
-                  {lang === 'en' ? 'Travel Advisor' : 'مساعد السفر والعمرة'}
-                </span>
-              </div>
+              <RotateCcw className="w-4 h-4" />
+              <span>{lang === 'en' ? 'New Conversation' : 'محادثة جديدة'}</span>
             </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
-      {/* Responsive Luxury Chat Drawer */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.section
-            dir={lang === 'ar' ? 'rtl' : 'ltr'}
-            aria-label={lang === 'en' ? cfg.assistantNameEn : cfg.assistantNameAr}
-            initial={prefersReduced ? false : { opacity: 0, y: 24, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0, y: 20, scale: 0.97 }}
-            transition={{ duration: 0.28, ease: LUXURY_EASE }}
-            className={`fixed bottom-3 sm:bottom-5 ${
-              lang === 'ar' ? 'right-3 sm:right-5' : 'left-3 sm:left-5'
-            } z-50 w-[calc(100vw-1.5rem)] sm:w-[425px] h-[min(84vh,650px)] flex flex-col bg-[#FAFAFA] border border-[#C9982D]/60 rounded-3xl shadow-[0_28px_70px_-15px_rgba(0,0,0,0.8)] overflow-hidden`}
-          >
-            {/* Header */}
-            <header className="bg-[#050505] text-white px-4 py-3.5 border-b border-[#C9982D]/35 flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <AlMasarAiCrest className="w-9 h-9 shrink-0" />
-                <div className="min-w-0">
-                  <h2 className="font-display text-sm sm:text-base font-bold text-[#EDD5A4] truncate">
-                    {lang === 'en' ? cfg.assistantNameEn : cfg.assistantNameAr}
-                  </h2>
-                  <p className="text-[11px] text-neutral-300 truncate">
-                    {lang === 'en' ? cfg.taglineEn : cfg.taglineAr}
-                  </p>
-                </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/booking')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/15 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9982D]"
+            >
+              <span>{lang === 'en' ? 'Booking Form' : 'نموذج الحجز'}</span>
+              <ArrowDir className="w-4 h-4 text-[#C9982D]" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Full-Width Conversation Workspace */}
+      <section className="max-w-7xl mx-auto w-full flex-1 flex flex-col px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+        {!cfg.enabled ? (
+          <div className="bg-white border border-neutral-200 rounded-2xl p-8 sm:p-12 text-center max-w-2xl mx-auto my-auto space-y-5 shadow-sm">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#050505]">
+              {lang === 'en'
+                ? 'Al Masar Smart Assistant is Currently Paused'
+                : 'خدمة مساعد المسار الذكي متوقفة مؤقتاً'}
+            </h2>
+            <p className="text-sm sm:text-base text-neutral-600 leading-relaxed">
+              {lang === 'en'
+                ? 'The automated assistant has been temporarily paused by administration. You can explore all services, request a booking directly, or message our team on WhatsApp.'
+                : 'تم إيقاف المساعد الذكي مؤقتاً من إعدادات الإدارة. يمكنك استعراض جميع الخدمات وتقديم طلبك مباشرة أو التواصل عبر الواتساب.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/booking')}
+                className="px-5 py-2.5 rounded-xl bg-[#050505] border border-[#C9982D] text-[#EDD5A4] text-sm font-bold"
+              >
+                {lang === 'en' ? 'Request Service' : 'اطلب خدمتك الآن'}
+              </button>
+              <a
+                href={`https://wa.me/${saudiWaDigits}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-5 py-2.5 rounded-xl border border-neutral-300 text-[#050505] text-sm font-semibold hover:border-[#C9982D]"
+              >
+                {lang === 'en' ? 'WhatsApp Support' : 'واتساب مباشر'}
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col bg-white border border-neutral-200 rounded-2xl shadow-[0_14px_40px_-18px_rgba(0,0,0,0.12)] overflow-hidden min-h-[520px] h-[calc(100dvh-250px)] sm:min-h-[580px] sm:h-[calc(100dvh-225px)]">
+            {/* Sub-header Bar Inside Workspace */}
+            <div className="px-4 sm:px-6 py-3 bg-[#FAF8F3] border-b border-neutral-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600 shrink-0">
+              <div className="flex items-center gap-2 font-medium text-[#050505]">
+                <span>
+                  {lang === 'en'
+                    ? cfg.taglineEn || 'With you every step toward your journey.'
+                    : cfg.taglineAr || 'معك في كل خطوة نحو رحلتك.'}
+                </span>
+                <span aria-hidden="true" className="text-neutral-400">·</span>
+                <span className="text-neutral-600">
+                  {lang === 'en'
+                    ? 'Grounded strictly in live Al Masar services & offers'
+                    : 'معلومات حقيقية ومباشرة من خدمات وعروض المسار'}
+                </span>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={handleNewConversation}
-                  title={lang === 'en' ? 'New Conversation' : 'محادثة جديدة'}
-                  aria-label={lang === 'en' ? 'New Conversation' : 'محادثة جديدة'}
-                  className="p-2 rounded-xl text-neutral-300 hover:text-[#EDD5A4] hover:bg-white/10 transition-colors"
+                  onClick={() => onNavigate('/offers')}
+                  className="text-[#8B691E] hover:text-[#050505] font-semibold transition-colors"
                 >
-                  <RotateCcw className="w-4 h-4" />
+                  {lang === 'en' ? 'All Offers' : 'جميع العروض'}
                 </button>
+                <span aria-hidden="true" className="text-neutral-300">/</span>
                 <button
                   type="button"
-                  onClick={handleEndConversation}
-                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-neutral-300 hover:text-white hover:bg-white/10 border border-white/10 transition-colors"
+                  onClick={() => onNavigate('/services')}
+                  className="text-[#8B691E] hover:text-[#050505] font-semibold transition-colors"
                 >
-                  {lang === 'en' ? 'End' : 'إنهاء'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopActiveAudio();
-                    setIsOpen(false);
-                  }}
-                  title={lang === 'en' ? 'Minimize' : 'تصغير'}
-                  aria-label={lang === 'en' ? 'Close chat window' : 'إغلاق نافذة المساعد'}
-                  className="p-2 rounded-xl text-neutral-300 hover:text-white hover:bg-white/10 transition-colors"
-                >
-                  <X className="w-4 h-4" />
+                  {lang === 'en' ? 'Services' : 'الخدمات'}
                 </button>
               </div>
-            </header>
+            </div>
 
-            {/* Offline / Error Banner */}
+            {/* Diagnostic / Error Alert Banner */}
             {bannerError && (
-              <div className="bg-amber-50 border-b border-amber-200 px-3.5 py-2 flex items-start justify-between gap-2 text-xs text-amber-950 shrink-0">
+              <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 flex items-start justify-between gap-3 text-xs sm:text-sm text-amber-950 shrink-0">
                 <span className="leading-snug">{bannerError}</span>
                 <button
                   type="button"
                   onClick={() => setBannerError(null)}
-                  className="text-amber-700 hover:text-amber-950 shrink-0"
+                  className="text-amber-700 hover:text-amber-950 shrink-0 p-0.5"
                   aria-label="Dismiss error"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             )}
 
-            {/* Messages Thread */}
-            <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-4 bg-gradient-to-b from-[#F9F8F5] to-[#F3F2EE]">
+            {/* Large Scrollable Conversation Area */}
+            <div
+              ref={threadContainerRef}
+              className="flex-1 overflow-y-auto px-3.5 sm:px-8 py-5 sm:py-7 space-y-5 bg-[#F8F7F4]"
+            >
               {messages.map((msg) => {
                 const isUser = msg.role === 'user';
                 return (
-                  <div key={msg.id} className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} gap-2`}>
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} gap-2.5`}
+                  >
                     <div
-                      className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed shadow-sm ${
+                      className={`max-w-[92%] sm:max-w-2xl lg:max-w-3xl rounded-2xl px-4 sm:px-5 py-3.5 text-sm sm:text-[15px] leading-relaxed ${
                         isUser
                           ? 'bg-[#050505] text-white border border-[#C9982D]/45 rounded-be-sm'
                           : msg.isError
                             ? 'bg-red-50 text-red-900 border border-red-200 rounded-bs-sm'
-                            : 'bg-white text-[#111111] border border-neutral-200/90 rounded-bs-sm'
+                            : 'bg-white text-[#111111] border border-neutral-200 rounded-bs-sm'
                       }`}
                     >
                       <p className="whitespace-pre-line">{msg.text}</p>
 
-                      {/* Assistant Tools Row: Copy + Listen/Replay + Quick Navigation */}
+                      {/* Assistant Tools Row: Copy + Listen/Replay + Contextual Navigation */}
                       {!isUser && !msg.isError && !msg.isWelcome && (
-                        <div className="mt-2 pt-2 border-t border-neutral-100 flex flex-wrap items-center gap-2 text-[11px] text-neutral-500">
+                        <div className="mt-3 pt-2.5 border-t border-neutral-100 flex flex-wrap items-center gap-3.5 text-xs text-neutral-500">
                           <button
                             type="button"
                             onClick={() => handleCopyText(msg.id, msg.text)}
-                            className="inline-flex items-center gap-1 hover:text-[#050505] transition-colors"
+                            className="inline-flex items-center gap-1.5 hover:text-[#050505] transition-colors"
                           >
                             {copiedId === msg.id ? (
                               <>
-                                <Check className="w-3 h-3 text-emerald-600" />
+                                <Check className="w-3.5 h-3.5 text-emerald-700" />
                                 <span className="text-emerald-700 font-semibold">
                                   {lang === 'en' ? 'Copied' : 'تم النسخ'}
                                 </span>
                               </>
                             ) : (
                               <>
-                                <Copy className="w-3 h-3" />
+                                <Copy className="w-3.5 h-3.5" />
                                 <span>{lang === 'en' ? 'Copy' : 'نسخ الرد'}</span>
                               </>
                             )}
@@ -829,23 +830,23 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                               type="button"
                               onClick={() => playTtsForMessage(msg.id, msg.text)}
                               disabled={loadingTtsMsgId === msg.id}
-                              className="inline-flex items-center gap-1 hover:text-[#A37C28] transition-colors disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 hover:text-[#8B691E] transition-colors disabled:opacity-50"
                             >
                               {loadingTtsMsgId === msg.id ? (
                                 <>
-                                  <Loader2 className="w-3 h-3 animate-spin text-[#C9982D]" />
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C9982D]" />
                                   <span>{lang === 'en' ? 'Preparing...' : 'جاري التجهيز...'}</span>
                                 </>
                               ) : playingMsgId === msg.id ? (
                                 <>
-                                  <Square className="w-3 h-3 fill-current text-[#A37C28]" />
-                                  <span className="text-[#A37C28] font-semibold">
+                                  <Square className="w-3.5 h-3.5 fill-current text-[#8B691E]" />
+                                  <span className="text-[#8B691E] font-semibold">
                                     {lang === 'en' ? 'Stop Audio' : 'إيقاف الصوت'}
                                   </span>
                                 </>
                               ) : (
                                 <>
-                                  <Volume2 className="w-3 h-3 text-[#C9982D]" />
+                                  <Volume2 className="w-3.5 h-3.5 text-[#C9982D]" />
                                   <span>
                                     {audioUrlCacheRef.current.has(msg.id)
                                       ? lang === 'en'
@@ -863,13 +864,10 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                           {msg.recommendedAction === 'open_contact' && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setIsOpen(false);
-                                onNavigate('/contact');
-                              }}
-                              className="inline-flex items-center gap-1 text-[#A37C28] font-semibold hover:underline"
+                              onClick={() => onNavigate('/contact')}
+                              className="inline-flex items-center gap-1.5 text-[#8B691E] font-semibold hover:underline"
                             >
-                              <PhoneCall className="w-3 h-3" />
+                              <PhoneCall className="w-3.5 h-3.5" />
                               <span>{lang === 'en' ? 'Contact Page' : 'صفحة التواصل'}</span>
                             </button>
                           )}
@@ -877,13 +875,10 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                           {msg.recommendedAction === 'open_track' && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setIsOpen(false);
-                                onNavigate('/track-order');
-                              }}
-                              className="inline-flex items-center gap-1 text-[#A37C28] font-semibold hover:underline"
+                              onClick={() => onNavigate('/track-order')}
+                              className="inline-flex items-center gap-1.5 text-[#8B691E] font-semibold hover:underline"
                             >
-                              <ShieldCheck className="w-3 h-3" />
+                              <ShieldCheck className="w-3.5 h-3.5" />
                               <span>{lang === 'en' ? 'Track Order' : 'تتبع الطلب'}</span>
                             </button>
                           )}
@@ -891,9 +886,9 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                       )}
                     </div>
 
-                    {/* Structured Verified Result Cards */}
+                    {/* Structured Verified Catalog Cards (Responsive 1–2 Column Grid) */}
                     {msg.cards && msg.cards.length > 0 && (
-                      <div className="w-full space-y-2">
+                      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-3">
                         {msg.cards.map((card) => {
                           const title = lang === 'en' ? card.titleEn : card.titleAr;
                           const desc = lang === 'en' ? card.descriptionEn : card.descriptionAr;
@@ -904,11 +899,11 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                           return (
                             <div
                               key={`${msg.id}:${card.id}`}
-                              className="bg-white border border-neutral-200 hover:border-[#C9982D]/60 rounded-2xl overflow-hidden shadow-sm transition-colors"
+                              className="bg-white border border-neutral-200 hover:border-[#C9982D]/70 rounded-xl overflow-hidden transition-colors flex flex-col justify-between"
                             >
-                              <div className="flex items-stretch gap-3 p-2.5">
+                              <div className="flex items-stretch gap-3.5 p-3.5">
                                 {card.imageUrl && (
-                                  <div className="w-20 h-20 rounded-xl overflow-hidden bg-neutral-100 shrink-0">
+                                  <div className="w-24 h-24 rounded-lg overflow-hidden bg-neutral-100 shrink-0">
                                     <SmartImage
                                       src={card.imageUrl}
                                       alt={title}
@@ -916,64 +911,61 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                                     />
                                   </div>
                                 )}
-                                <div className="flex-1 min-w-0 flex flex-col justify-between gap-1">
+
+                                <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
                                   <div>
-                                    {catLabel && (
-                                      <p className="text-[10px] font-bold text-[#A37C28] truncate">
-                                        {catLabel}
-                                      </p>
+                                    {(catLabel || price || card.validUntil) && (
+                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-neutral-500 mb-1">
+                                        {catLabel && (
+                                          <span className="font-semibold text-[#8B691E]">
+                                            {catLabel}
+                                          </span>
+                                        )}
+                                        {catLabel && price && <span aria-hidden="true">·</span>}
+                                        {price && (
+                                          <span className="font-bold text-[#050505]">{price}</span>
+                                        )}
+                                        {(catLabel || price) && card.validUntil && (
+                                          <span aria-hidden="true">·</span>
+                                        )}
+                                        {card.validUntil && (
+                                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                                            <Calendar className="w-3 h-3 text-[#C9982D]" />
+                                            {lang === 'en'
+                                              ? `Until ${card.validUntil}`
+                                              : `حتى ${card.validUntil}`}
+                                          </span>
+                                        )}
+                                      </div>
                                     )}
-                                    <h4 className="font-display text-xs sm:text-sm font-bold text-[#050505] line-clamp-1">
+
+                                    <h3 className="font-display text-sm sm:text-base font-bold text-[#050505] line-clamp-1">
                                       {title}
-                                    </h4>
+                                    </h3>
                                     <p
-                                      className={`text-[11px] text-neutral-600 leading-snug mt-0.5 ${
+                                      className={`text-xs text-neutral-600 leading-relaxed mt-1 ${
                                         isExpanded ? '' : 'line-clamp-2'
                                       }`}
                                     >
                                       {desc}
                                     </p>
                                   </div>
-
-                                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                    {price && (
-                                      <span className="font-bold text-[#050505] bg-[#FAF5E8] border border-[#C9982D]/40 px-2 py-0.5 rounded-md">
-                                        {price}
-                                      </span>
-                                    )}
-                                    {(card.validFrom || card.validUntil) && (
-                                      <span className="inline-flex items-center gap-1 text-[10px] text-neutral-500 font-mono">
-                                        <Calendar className="w-3 h-3 text-[#C9982D]" />
-                                        {card.validUntil
-                                          ? lang === 'en'
-                                            ? `Until ${card.validUntil}`
-                                            : `حتى ${card.validUntil}`
-                                          : card.validFrom}
-                                      </span>
-                                    )}
-                                  </div>
                                 </div>
                               </div>
 
-                              <div className="px-2.5 pb-2.5 pt-1 flex flex-wrap items-center gap-1.5 border-t border-neutral-100">
+                              <div className="px-3.5 py-2.5 bg-[#FAFAFA] border-t border-neutral-100 flex flex-wrap items-center gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setIsOpen(false);
-                                    onBookWithPrefill(card.bookingPrefill);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#050505] hover:bg-[#1A1A1A] border border-[#C9982D] text-[#EDD5A4] text-[11px] font-bold transition-colors"
+                                  onClick={() => onBookWithPrefill(card.bookingPrefill)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#050505] hover:bg-[#1A1A1A] border border-[#C9982D] text-[#EDD5A4] text-xs font-bold transition-colors whitespace-nowrap"
                                 >
                                   <span>{lang === 'en' ? 'Request Service' : 'طلب الخدمة'}</span>
-                                  <ArrowDir className="w-3 h-3" />
+                                  <ArrowDir className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setIsOpen(false);
-                                    onNavigate(card.detailPath);
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-[#050505] text-[11px] font-semibold transition-colors"
+                                  onClick={() => onNavigate(card.detailPath)}
+                                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-neutral-100 border border-neutral-200 text-[#050505] text-xs font-semibold transition-colors whitespace-nowrap"
                                 >
                                   {lang === 'en' ? 'View Details' : 'عرض التفاصيل'}
                                 </button>
@@ -982,7 +974,7 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                                   onClick={() =>
                                     setExpandedCardId(isExpanded ? null : `${msg.id}:${card.id}`)
                                   }
-                                  className="px-2 py-1.5 text-[10px] text-neutral-500 hover:text-[#050505]"
+                                  className="px-2 py-1.5 text-xs text-neutral-500 hover:text-[#050505]"
                                 >
                                   {isExpanded
                                     ? lang === 'en'
@@ -999,15 +991,15 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                       </div>
                     )}
 
-                    {/* Quick Reply Suggestions */}
+                    {/* Quick Starter / Follow-up Suggestion Buttons */}
                     {msg.quickReplies && msg.quickReplies.length > 0 && !isSending && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      <div className="flex flex-wrap gap-2 pt-0.5 max-w-3xl">
                         {msg.quickReplies.map((qr) => (
                           <button
                             key={`${msg.id}:${qr}`}
                             type="button"
                             onClick={() => handleSendMessage(qr)}
-                            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#FAF5E8] border border-neutral-200 hover:border-[#C9982D] text-[11px] font-semibold text-[#050505] transition-colors shadow-2xs"
+                            className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF5E8] border border-neutral-200 hover:border-[#C9982D] text-xs sm:text-[13px] font-semibold text-[#050505] transition-colors text-start leading-snug"
                           >
                             {qr}
                           </button>
@@ -1018,20 +1010,22 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                 );
               })}
 
-              {/* Booking Confirmation Summary Card (Explicit User Consent Before Submission) */}
+              {/* Explicit Booking Confirmation Summary Card */}
               {bookingDraft && bookingDraft.readyToConfirm && !submittedRefCode && (
-                <div className="bg-[#050505] text-white border border-[#C9982D] rounded-2xl p-4 space-y-3 shadow-lg">
-                  <div className="flex items-center justify-between">
+                <div className="bg-[#050505] text-white border border-[#C9982D] rounded-2xl p-5 max-w-2xl space-y-4">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#C9982D]" />
-                      <h4 className="font-display text-xs sm:text-sm font-bold text-[#EDD5A4]">
-                        {lang === 'en' ? 'Booking Summary (Confirm to Submit)' : 'ملخص طلب الحجز (بانتظار تأكيدك)'}
-                      </h4>
+                      <CheckCircle2 className="w-5 h-5 text-[#C9982D]" />
+                      <h3 className="font-display text-sm sm:text-base font-bold text-[#EDD5A4]">
+                        {lang === 'en'
+                          ? 'Booking Summary (Confirm to Submit)'
+                          : 'ملخص طلب الحجز (بانتظار تأكيدك)'}
+                      </h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowBookingEditor((v) => !v)}
-                      className="text-[11px] text-[#EDD5A4] hover:underline"
+                      className="text-xs text-[#EDD5A4] hover:underline font-medium"
                     >
                       {showBookingEditor
                         ? lang === 'en'
@@ -1044,50 +1038,62 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                   </div>
 
                   {!showBookingEditor ? (
-                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-white/[0.05] rounded-xl p-2.5 border border-white/10">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-white/[0.05] rounded-xl p-3.5 border border-white/10">
                       <div>
-                        <span className="text-neutral-400 block">{lang === 'en' ? 'Name' : 'الاسم'}</span>
+                        <span className="text-neutral-400 block mb-0.5">
+                          {lang === 'en' ? 'Name' : 'الاسم'}
+                        </span>
                         <span className="font-semibold">{bookingDraft.fullName || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-neutral-400 block">{lang === 'en' ? 'Phone' : 'الهاتف'}</span>
-                        <span className="font-mono" dir="ltr">
+                        <span className="text-neutral-400 block mb-0.5">
+                          {lang === 'en' ? 'Phone' : 'الهاتف'}
+                        </span>
+                        <span className="font-mono tabular-nums" dir="ltr">
                           {bookingDraft.countryCode || '+966'} {bookingDraft.phone || '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-neutral-400 block">{lang === 'en' ? 'Service' : 'الخدمة'}</span>
+                        <span className="text-neutral-400 block mb-0.5">
+                          {lang === 'en' ? 'Service' : 'الخدمة'}
+                        </span>
                         <span className="font-semibold">
                           {SERVICE_TYPE_LABELS[bookingDraft.serviceType || 'umrah']?.[lang]}
                         </span>
                       </div>
                       <div>
-                        <span className="text-neutral-400 block">{lang === 'en' ? 'Destination' : 'الوجهة'}</span>
+                        <span className="text-neutral-400 block mb-0.5">
+                          {lang === 'en' ? 'Destination' : 'الوجهة'}
+                        </span>
                         <span className="font-semibold">{bookingDraft.destination || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-neutral-400 block">{lang === 'en' ? 'Travel Date' : 'التاريخ'}</span>
-                        <span className="font-mono">{bookingDraft.travelDate || '—'}</span>
+                        <span className="text-neutral-400 block mb-0.5">
+                          {lang === 'en' ? 'Travel Date' : 'التاريخ'}
+                        </span>
+                        <span className="font-mono tabular-nums">{bookingDraft.travelDate || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-neutral-400 block">{lang === 'en' ? 'Travelers' : 'المسافرون'}</span>
-                        <span className="font-mono">{bookingDraft.adultsCount || 1}</span>
+                        <span className="text-neutral-400 block mb-0.5">
+                          {lang === 'en' ? 'Travelers' : 'المسافرون'}
+                        </span>
+                        <span className="font-mono tabular-nums">{bookingDraft.adultsCount || 1}</span>
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-2 text-xs text-[#050505]">
+                    <div className="space-y-2.5 text-xs text-[#050505]">
                       <input
                         type="text"
                         value={bookingDraft.fullName || ''}
                         onChange={(e) => setBookingDraft({ ...bookingDraft, fullName: e.target.value })}
                         placeholder={lang === 'en' ? 'Full Name' : 'الاسم الكامل'}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white text-xs"
+                        className="w-full px-3 py-2 rounded-lg bg-white text-xs"
                       />
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-3 gap-2">
                         <select
                           value={bookingDraft.countryCode || '+966'}
                           onChange={(e) => setBookingDraft({ ...bookingDraft, countryCode: e.target.value })}
-                          className="px-2 py-1.5 rounded-lg bg-white text-xs"
+                          className="px-2.5 py-2 rounded-lg bg-white text-xs"
                         >
                           {COUNTRY_DIAL_CODES.map((c) => (
                             <option key={c.code} value={c.code}>
@@ -1100,48 +1106,45 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                           value={bookingDraft.phone || ''}
                           onChange={(e) => setBookingDraft({ ...bookingDraft, phone: e.target.value })}
                           placeholder={lang === 'en' ? 'Phone number' : 'رقم الجوال'}
-                          className="col-span-2 px-2.5 py-1.5 rounded-lg bg-white text-xs"
+                          className="col-span-2 px-3 py-2 rounded-lg bg-white text-xs"
                           dir="ltr"
                         />
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-2 gap-2">
                         <input
                           type="text"
                           value={bookingDraft.destination || ''}
                           onChange={(e) => setBookingDraft({ ...bookingDraft, destination: e.target.value })}
                           placeholder={lang === 'en' ? 'Destination' : 'الوجهة'}
-                          className="px-2.5 py-1.5 rounded-lg bg-white text-xs"
+                          className="px-3 py-2 rounded-lg bg-white text-xs"
                         />
                         <input
                           type="date"
                           value={bookingDraft.travelDate || ''}
                           onChange={(e) => setBookingDraft({ ...bookingDraft, travelDate: e.target.value })}
-                          className="px-2.5 py-1.5 rounded-lg bg-white text-xs"
+                          className="px-3 py-2 rounded-lg bg-white text-xs"
                         />
                       </div>
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
                     <button
                       type="button"
                       onClick={handleConfirmChatBooking}
                       disabled={submittingBooking}
-                      className="flex-1 py-2 px-3 rounded-xl bg-[#C9982D] hover:bg-[#E0B85A] text-[#050505] text-xs font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5"
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-[#C9982D] hover:bg-[#E0B85A] text-[#050505] text-xs sm:text-sm font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
                     >
                       {submittingBooking ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-4 h-4" />
                       )}
-                      <span>
-                        {lang === 'en' ? 'Confirm & Send Request' : 'تأكيد وإرسال الطلب'}
-                      </span>
+                      <span>{lang === 'en' ? 'Confirm & Send Request' : 'تأكيد وإرسال الطلب'}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setIsOpen(false);
+                      onClick={() =>
                         onBookWithPrefill({
                           serviceType: bookingDraft.serviceType || 'umrah',
                           destination: bookingDraft.destination,
@@ -1149,9 +1152,9 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                           travelDate: bookingDraft.travelDate,
                           adultsCount: bookingDraft.adultsCount,
                           relatedItemTitle: bookingDraft.relatedItemTitle,
-                        });
-                      }}
-                      className="px-3 py-2 rounded-xl border border-white/20 hover:border-[#C9982D] text-[11px] text-neutral-200 transition-colors"
+                        })
+                      }
+                      className="px-4 py-2.5 rounded-xl border border-white/25 hover:border-[#C9982D] text-xs font-medium text-neutral-200 transition-colors"
                     >
                       {lang === 'en' ? 'Full Form' : 'النموذج الكامل'}
                     </button>
@@ -1159,91 +1162,102 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                 </div>
               )}
 
-              {/* Processing / Typing Indicator */}
+              {/* Waiting Indicator While AI Prepares Answer */}
               {isSending && (
-                <div className="flex items-start">
-                  <div className="bg-white border border-neutral-200 rounded-2xl rounded-bs-sm px-4 py-2.5 shadow-sm flex items-center gap-2 text-xs text-neutral-600">
-                    <span className="flex gap-1">
+                <div className="flex items-start" role="status" aria-live="polite">
+                  <div className="bg-white border border-neutral-200 rounded-2xl rounded-bs-sm px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm text-neutral-600">
+                    <span className="flex gap-1" aria-hidden="true">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#C9982D] animate-bounce [animation-delay:-0.3s]" />
                       <span className="w-1.5 h-1.5 rounded-full bg-[#C9982D] animate-bounce [animation-delay:-0.15s]" />
                       <span className="w-1.5 h-1.5 rounded-full bg-[#C9982D] animate-bounce" />
                     </span>
-                    <span>{lang === 'en' ? 'Checking Al Masar catalog...' : 'جاري التحقق من البيانات...'}</span>
+                    <span>
+                      {lang === 'en'
+                        ? 'Preparing answer from Al Masar catalog...'
+                        : 'جاري تجهيز الإجابة والتحقق من بيانات المسار...'}
+                    </span>
                   </div>
                 </div>
               )}
-
-              <div ref={messagesEndRef} />
             </div>
 
-            {/* Active Voice Recording Bar */}
+            {/* Active Voice Recording / Transcription Bar */}
             {micStatus !== 'idle' && (
-              <div className="bg-[#050505] text-white px-4 py-2.5 border-t border-[#C9982D]/40 flex items-center justify-between gap-3 shrink-0">
+              <div className="bg-[#050505] text-white px-4 sm:px-6 py-3 border-t border-[#C9982D]/40 flex items-center justify-between gap-3 shrink-0">
                 {micStatus === 'recording' ? (
                   <>
-                    <div className="flex items-center gap-2 text-xs">
+                    <div className="flex items-center gap-2.5 text-xs sm:text-sm">
                       <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
                       <span className="font-semibold text-[#EDD5A4]">
-                        {lang === 'en' ? 'Listening...' : 'جاري الاستماع...'}
+                        {lang === 'en' ? 'Listening...' : 'جاري الاستماع إلى رسالتك الصوتية...'}
                       </span>
                       <span className="font-mono text-neutral-300 tabular-nums">
                         {formatRecordingTimer(recordingSeconds)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={handleCancelRecording}
-                        className="px-2.5 py-1 rounded-lg text-[11px] text-neutral-300 hover:bg-white/10"
+                        className="px-3 py-1.5 rounded-lg text-xs text-neutral-300 hover:bg-white/10"
                       >
                         {lang === 'en' ? 'Cancel' : 'إلغاء'}
                       </button>
                       <button
                         type="button"
                         onClick={handleStopAndSendRecording}
-                        className="px-3 py-1 rounded-lg bg-[#C9982D] text-[#050505] text-[11px] font-bold flex items-center gap-1"
+                        className="px-3.5 py-1.5 rounded-lg bg-[#C9982D] text-[#050505] text-xs font-bold flex items-center gap-1.5"
                       >
-                        <Send className="w-3 h-3" />
-                        <span>{lang === 'en' ? 'Send Voice' : 'إرسال'}</span>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>{lang === 'en' ? 'Send Voice' : 'إرسال الصوت'}</span>
                       </button>
                     </div>
                   </>
                 ) : (
-                  <div className="flex items-center gap-2 text-xs text-[#EDD5A4]">
+                  <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#EDD5A4]">
                     <Loader2 className="w-4 h-4 animate-spin text-[#C9982D]" />
-                    <span>{lang === 'en' ? 'Transcribing your Arabic voice...' : 'جاري تحويل صوتك إلى نص بدقة...'}</span>
+                    <span>
+                      {lang === 'en'
+                        ? 'Transcribing your voice message...'
+                        : 'جاري تحويل التسجيل الصوتي إلى نص...'}
+                    </span>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Input Composer */}
+            {/* Bottom Input Composer */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void handleSendMessage();
               }}
-              className="bg-white border-t border-neutral-200 p-3 space-y-2 shrink-0"
+              className="bg-white border-t border-neutral-200 px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-2.5 shrink-0"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 {cfg.voiceEnabled && (
                   <button
                     type="button"
                     onClick={micStatus === 'recording' ? handleStopAndSendRecording : handleStartRecording}
                     disabled={isSending || micStatus === 'transcribing'}
-                    title={lang === 'en' ? 'Speak your question' : 'تحدث بصوتك'}
+                    title={lang === 'en' ? 'Speak your inquiry' : 'التحدث بالميكروفون'}
                     aria-label={lang === 'en' ? 'Voice input' : 'التسجيل الصوتي'}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors ${
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center border shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9982D] ${
                       micStatus === 'recording'
                         ? 'bg-red-600 border-red-600 text-white'
-                        : 'bg-[#FAFAFA] hover:bg-[#FAF5E8] border-neutral-200 hover:border-[#C9982D] text-[#050505]'
+                        : 'bg-[#FAFAFA] hover:bg-[#FAF5E8] border-neutral-300 hover:border-[#C9982D] text-[#050505]'
                     } disabled:opacity-50`}
                   >
-                    {micStatus === 'recording' ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                    {micStatus === 'recording' ? (
+                      <Square className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Mic className="w-5 h-5" />
+                    )}
                   </button>
                 )}
 
                 <input
+                  ref={inputRef}
                   type="text"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
@@ -1251,53 +1265,57 @@ export const AlMasarAiAssistant: React.FC<AlMasarAiAssistantProps> = ({
                   disabled={isSending || micStatus !== 'idle'}
                   placeholder={
                     lang === 'en'
-                      ? 'Ask about Hajj, Umrah, visas, flights, or offers...'
-                      : 'اكتب استفسارك عن الحج، العمرة، الطيران، التأشيرات أو العروض...'
+                      ? 'Type your inquiry about Hajj, Umrah, visas, flights, or offers...'
+                      : 'اكتب سؤالك هنا عن الحج، العمرة، التأشيرات، الطيران أو العروض...'
                   }
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-100 focus:bg-white border border-neutral-200 focus:border-[#C9982D] text-xs sm:text-sm text-[#050505] placeholder:text-neutral-500 focus:outline-none transition-colors"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 rounded-xl bg-neutral-100 focus:bg-white border border-neutral-200 focus:border-[#C9982D] text-sm sm:text-[15px] text-[#050505] placeholder:text-neutral-500 focus:outline-none transition-colors"
                 />
 
                 <button
                   type="submit"
                   disabled={!inputText.trim() || isSending || micStatus !== 'idle'}
                   aria-label={lang === 'en' ? 'Send message' : 'إرسال'}
-                  className="w-10 h-10 rounded-xl bg-[#050505] hover:bg-[#1A1A1A] border border-[#C9982D] text-[#EDD5A4] flex items-center justify-center shrink-0 transition-colors disabled:opacity-45"
+                  className="h-11 px-4 sm:px-5 rounded-xl bg-[#050505] hover:bg-[#1A1A1A] border border-[#C9982D] text-[#EDD5A4] flex items-center justify-center gap-2 shrink-0 text-sm font-bold transition-colors disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9982D]"
                 >
-                  {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  {isSending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span className="hidden sm:inline">{lang === 'en' ? 'Send' : 'إرسال'}</span>
+                    </>
+                  )}
                 </button>
               </div>
 
-              {/* Privacy & Direct Support Footer */}
-              <div className="flex items-center justify-between gap-2 text-[10px] text-neutral-500 px-0.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 px-0.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsOpen(false);
-                    onNavigate('/privacy');
-                  }}
-                  className="inline-flex items-center gap-1 hover:text-[#050505] underline-offset-2 hover:underline"
+                  onClick={() => onNavigate('/privacy')}
+                  className="inline-flex items-center gap-1.5 hover:text-[#050505] underline-offset-2 hover:underline"
                 >
-                  <ShieldCheck className="w-3 h-3 text-[#C9982D]" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#C9982D]" />
                   <span>
                     {lang === 'en'
                       ? 'Privacy Notice · Audio is never stored'
                       : 'سياسة الخصوصية · لا يتم حفظ الصوت'}
                   </span>
                 </button>
+
                 <a
-                  href={`https://wa.me/${(siteSettings.whatsappSaudi || '+966556053502').replace(/[^0-9]/g, '')}`}
+                  href={`https://wa.me/${saudiWaDigits}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[#A37C28] font-semibold hover:underline"
+                  className="inline-flex items-center gap-1.5 text-[#8B691E] font-semibold hover:underline"
                 >
-                  <Headphones className="w-3 h-3" />
-                  <span>{lang === 'en' ? 'WhatsApp' : 'واتساب مباشر'}</span>
+                  <Headphones className="w-3.5 h-3.5" />
+                  <span>{lang === 'en' ? 'Direct WhatsApp' : 'واتساب مباشر'}</span>
                 </a>
               </div>
             </form>
-          </motion.section>
+          </div>
         )}
-      </AnimatePresence>
-    </>
+      </section>
+    </div>
   );
 };

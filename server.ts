@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
+  getAiHealthStatus,
   handleAiChatRequest,
   handleAiSpeakRequest,
   handleAiTranscribeRequest,
-} from './lib/aiAssistantServer';
+} from './lib/aiAssistantServer.js';
 import {
   SECURITY_HEADERS,
   buildSecurityStatusPayload,
@@ -17,7 +18,7 @@ import {
   validatePostOrigin,
   verifyAdminBearerToken,
   verifySubmissionPayload,
-} from './lib/securityCore';
+} from './lib/securityCore.js';
 
 dotenv.config();
 
@@ -58,14 +59,6 @@ async function startServer() {
   app.use('/api/ai/transcribe', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '32kb' }));
 
-  app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
-    if (err instanceof SyntaxError) {
-      res.status(400).json({ ok: false, code: 'INVALID_JSON' });
-      return;
-    }
-    next(err);
-  });
-
   // 1. Issue anti-spam challenge token
   app.get('/api/security/challenge', (req: Request, res: Response) => {
     const ip = getClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
@@ -82,33 +75,82 @@ async function startServer() {
   });
 
   // 3. Cryptographically verified Admin Server Security Telemetry Status
-  app.get('/api/security/status', async (req: Request, res: Response) => {
-    const authHeader = readHeader(req.headers, 'authorization');
-    const authResult = await verifyAdminBearerToken(authHeader);
-    if (!authResult.ok) {
-      res.status(authResult.status).json({ ok: false, code: authResult.code });
+  app.get('/api/security/status', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authHeader = readHeader(req.headers, 'authorization');
+      const authResult = await verifyAdminBearerToken(authHeader);
+      if (!authResult.ok) {
+        res.status(authResult.status).json({ ok: false, code: authResult.code });
+        return;
+      }
+      res.json(buildSecurityStatusPayload(IS_PROD));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // 4. Al Masar Intelligent Assistant API endpoints (health, chat, audio transcription, speech synthesis)
+  app.get('/api/ai/health', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const health = await getAiHealthStatus('express');
+      res.status(health.status).json(health.body);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/ai/chat', verifyOriginMiddleware, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const ip = getClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
+      const result = await handleAiChatRequest(ip, (req.body || {}) as Record<string, unknown>);
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/ai/transcribe', verifyOriginMiddleware, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const ip = getClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
+      const result = await handleAiTranscribeRequest(ip, (req.body || {}) as Record<string, unknown>);
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/ai/speak', verifyOriginMiddleware, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const ip = getClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
+      const result = await handleAiSpeakRequest(ip, (req.body || {}) as Record<string, unknown>);
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Never allow unmatched /api/* calls to fall through to Vite SPA HTML
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ ok: false, code: 'API_ROUTE_NOT_FOUND' });
+  });
+
+  // Always serialize Express errors on API routes as JSON instead of HTML error pages
+  app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError) {
+      res.status(400).json({ ok: false, code: 'INVALID_JSON' });
       return;
     }
-    res.json(buildSecurityStatusPayload(IS_PROD));
-  });
-
-  // 4. Al Masar Intelligent Assistant API endpoints (chat, audio transcription, speech synthesis)
-  app.post('/api/ai/chat', verifyOriginMiddleware, async (req: Request, res: Response) => {
-    const ip = getClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
-    const result = await handleAiChatRequest(ip, (req.body || {}) as Record<string, unknown>);
-    res.status(result.status).json(result.body);
-  });
-
-  app.post('/api/ai/transcribe', verifyOriginMiddleware, async (req: Request, res: Response) => {
-    const ip = getClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
-    const result = await handleAiTranscribeRequest(ip, (req.body || {}) as Record<string, unknown>);
-    res.status(result.status).json(result.body);
-  });
-
-  app.post('/api/ai/speak', verifyOriginMiddleware, async (req: Request, res: Response) => {
-    const ip = getClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
-    const result = await handleAiSpeakRequest(ip, (req.body || {}) as Record<string, unknown>);
-    res.status(result.status).json(result.body);
+    if (req.path.startsWith('/api/')) {
+      console.error('[AlMasar API Express Error]', req.path, err?.message || err);
+      res.status(500).json({
+        ok: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        messageAr: 'حدث خطأ داخلي في الخادم. يرجى إعادة المحاولة.',
+        messageEn: 'Internal server error. Please try again.',
+      });
+      return;
+    }
+    next(err);
   });
 
   if (!IS_PROD) {

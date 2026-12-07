@@ -13,6 +13,7 @@ export const TRANSLATIONS: Record<
       offers: string;
       destinations: string;
       trackOrder: string;
+      assistant: string;
       contact: string;
       bookNow: string;
     };
@@ -225,6 +226,7 @@ export const TRANSLATIONS: Record<
       offers: 'عروضنا',
       destinations: 'الوجهات',
       trackOrder: 'تتبع طلبك',
+      assistant: 'مساعد المسار الذكي',
       contact: 'تواصل معنا',
       bookNow: 'اطلب خدمتك الآن',
     },
@@ -472,6 +474,7 @@ export const TRANSLATIONS: Record<
       offers: 'Offers',
       destinations: 'Destinations',
       trackOrder: 'Track Order',
+      assistant: 'Al Masar AI',
       contact: 'Contact',
       bookNow: 'Request Service',
     },
